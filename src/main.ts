@@ -4,7 +4,7 @@ import "./style.css";
 
 type Rat = { id: string; name: string; x: number; z: number };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div class="panel"><h1>Cat & Rats</h1><form id="join"><input id="name" maxlength="20" placeholder="Your name" required aria-label="Your name"> <button>Join</button></form><p id="status">Enter your name to join.</p><div id="players"></div><p><label>Movement: <select id="controls"><option value="esdf">ESDF</option><option value="wasd">WASD</option></select></label></p><p>Arrow keys also move. On touchscreens, drag to steer.</p></div>';
+app.innerHTML = '<div id="game"></div><div class="panel"><h1>Cat & Rats</h1><form id="join"><input id="name" maxlength="20" placeholder="Your name" required aria-label="Your name"> <button>Join</button></form><p id="status">Enter your name to join.</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const status = document.querySelector<HTMLElement>("#status")!;
@@ -46,37 +46,51 @@ function createRat(own: boolean) {
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 renderer.setAnimationLoop(() => renderer.render(scene, camera));
 
-const controls = document.querySelector<HTMLSelectElement>("#controls")!;
-controls.value = localStorage.getItem("rat-controls") === "wasd" ? "wasd" : "esdf";
-controls.addEventListener("change", () => { localStorage.setItem("rat-controls", controls.value); keys.clear(); sendMove(); });
-const keys = new Set<string>();
-let touchX = 0, touchZ = 0;
-let sendMove = () => {};
-function updateMove() {
-  const esdf = controls.value === "esdf";
-  let x = Number(keys.has(esdf ? "f" : "d") || keys.has("arrowright")) - Number(keys.has(esdf ? "s" : "a") || keys.has("arrowleft"));
-  let z = Number(keys.has(esdf ? "d" : "s") || keys.has("arrowdown")) - Number(keys.has(esdf ? "e" : "w") || keys.has("arrowup"));
-  if (touchX || touchZ) { x = touchX; z = touchZ; }
-  sendMove = currentSend;
+let pointerTarget: THREE.Vector3 | undefined;
+let ownRat: THREE.Group | undefined;
+let sendMoveWith = (_x: number, _z: number) => {};
+function sendMove() {
+  let x = 0, z = 0;
+  if (pointerTarget && ownRat) {
+    x = pointerTarget.x - ownRat.position.x;
+    z = pointerTarget.z - ownRat.position.z;
+    const distance = Math.hypot(x, z);
+    if (distance <= .1) { x = 0; z = 0; }
+    else {
+      const speed = Math.min(1, distance / 2);
+      x = x / distance * speed;
+      z = z / distance * speed;
+    }
+  }
   sendMoveWith(x, z);
 }
-let sendMoveWith = (_x: number, _z: number) => {};
-const currentSend = () => updateMove();
-window.addEventListener("keydown", (event) => { if (event.target instanceof HTMLInputElement) return; keys.add(event.key.toLowerCase()); sendMove(); });
-window.addEventListener("keyup", (event) => { keys.delete(event.key.toLowerCase()); sendMove(); });
-window.addEventListener("blur", () => { keys.clear(); touchX = touchZ = 0; sendMove(); });
-let start: { x: number; y: number } | undefined;
-renderer.domElement.addEventListener("pointerdown", (event) => { start = { x: event.clientX, y: event.clientY }; renderer.domElement.setPointerCapture(event.pointerId); });
-renderer.domElement.addEventListener("pointermove", (event) => {
-  if (!start) return;
-  const x = event.clientX - start.x, z = event.clientY - start.y;
-  const length = Math.hypot(x, z);
-  touchX = length > 8 ? x / Math.max(length, 60) : 0; touchZ = length > 8 ? z / Math.max(length, 60) : 0;
+window.addEventListener("blur", () => { activePointer = undefined; pointerTarget = undefined; sendMove(); });
+const raycaster = new THREE.Raycaster();
+const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let activePointer: number | undefined;
+function steer(event: PointerEvent) {
+  const bounds = renderer.domElement.getBoundingClientRect();
+  const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  pointerTarget = raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
   sendMove();
+}
+renderer.domElement.addEventListener("pointerdown", (event) => {
+  if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
+  activePointer = event.pointerId;
+  renderer.domElement.setPointerCapture(event.pointerId);
+  steer(event);
 });
-function stopTouch() { start = undefined; touchX = touchZ = 0; sendMove(); }
-renderer.domElement.addEventListener("pointerup", stopTouch);
-renderer.domElement.addEventListener("pointercancel", stopTouch);
+renderer.domElement.addEventListener("pointermove", (event) => { if (event.pointerId === activePointer) steer(event); });
+function stopPointer(event: PointerEvent) {
+  if (event.pointerId !== activePointer) return;
+  activePointer = undefined;
+  pointerTarget = undefined;
+  sendMove();
+}
+renderer.domElement.addEventListener("pointerup", stopPointer);
+renderer.domElement.addEventListener("pointercancel", stopPointer);
+renderer.domElement.addEventListener("lostpointercapture", stopPointer);
 
 document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -93,7 +107,6 @@ document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", asy
     document.querySelector<HTMLFormElement>("#join")!.hidden = true;
     status.textContent = "Connected";
     sendMoveWith = (x, z) => room.send("move", { x, z });
-    sendMove = currentSend;
     room.onMessage("rats", (rats: Rat[]) => {
       const ids = new Set(rats.map((rat) => rat.id));
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); }
@@ -101,7 +114,9 @@ document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", asy
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.id === room.sessionId); meshes.set(rat.id, mesh); scene.add(mesh); }
         mesh.position.set(rat.x, 0, rat.z);
+        if (rat.id === room.sessionId) ownRat = mesh;
       }
+      if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
     room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; sendMoveWith = () => {}; });
