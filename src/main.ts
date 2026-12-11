@@ -177,7 +177,12 @@ async function connect() {
           const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
-        mesh.position.set(rat.x, rat.state === "carried" ? .8 : 0, rat.z);
+        if (rat.state === "carried") {
+          mesh.position.set(catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
+          mesh.rotation.y = cat.rotation.y + Math.PI / 2;
+        } else {
+          mesh.position.set(rat.x, 0, rat.z);
+        }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
           status.textContent = rat.state === "caged" ? "Caught! Escape puzzles are coming later." : rat.state === "carried" ? "The cat caught you!" : "Connected";
