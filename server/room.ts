@@ -1,11 +1,13 @@
 import { Room, Client } from "colyseus";
 import { CAT_START_SPEED, placeRatOnRoof, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
+import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
+type PlayerRat = Rat & { color: string };
 export class GameRoom extends Room {
   maxClients = 10;
-  private rats = new Map<string, Rat>();
+  private rats = new Map<string, PlayerRat>();
   private puzzles = new Map<string, EscapePuzzles>();
-  private disconnected = new Map<string, Rat>();
+  private disconnected = new Map<string, PlayerRat>();
   private cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED };
 
   onCreate() {
@@ -23,10 +25,14 @@ export class GameRoom extends Room {
     this.onMessage("start", (client, input: unknown) => {
       if (this.rats.has(client.sessionId)) return;
       if (typeof input !== "object" || input === null) return;
-      const { name, x, z } = input as Record<string, unknown>;
+      const { name, color, x, z } = input as Record<string, unknown>;
       if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z) || x < -9 || x > 9 || z < -7 || z > 7) return;
       const playerName = typeof name === "string" ? name.trim().slice(0, 20) : "";
-      this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" });
+      this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", color: isRatColor(color) ? color : RAT_COLORS[0].value, x, z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" });
+    });
+    this.onMessage("color", (client, color: unknown) => {
+      const rat = this.rats.get(client.sessionId);
+      if (rat && isRatColor(color)) rat.color = color;
     });
     this.onMessage("move", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);
@@ -68,7 +74,7 @@ export class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state, score, jumpProgress }) => ({ id, name, x, z, state, score: Math.floor(score), jumpProgress })), cat: this.cat });
+      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, color, x, z, state, score, jumpProgress }) => ({ id, name, color, x, z, state, score: Math.floor(score), jumpProgress })), cat: this.cat });
     }, 50);
   }
 

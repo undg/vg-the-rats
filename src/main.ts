@@ -1,16 +1,40 @@
 import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
+import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
 import { createCage } from "./cage";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import "./style.css";
 
-type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number };
+type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
+const savedColor = localStorage.getItem("rat-color");
+let selectedColor: string = isRatColor(savedColor) ? savedColor : RAT_COLORS[0].value;
+let sendColor = (_color: string) => {};
+const colors = document.querySelector<HTMLFieldSetElement>("#colors")!;
+for (const color of RAT_COLORS) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "rat-color";
+  input.value = color.value;
+  input.checked = color.value === selectedColor;
+  input.setAttribute("aria-label", color.name);
+  input.addEventListener("change", () => {
+    selectedColor = color.value;
+    localStorage.setItem("rat-color", selectedColor);
+    sendColor(selectedColor);
+  });
+  const swatch = document.createElement("span");
+  swatch.style.backgroundColor = color.value;
+  label.title = color.name;
+  label.append(input, swatch);
+  colors.appendChild(label);
+}
 const status = document.querySelector<HTMLElement>("#status")!;
 const score = document.querySelector<HTMLElement>("#score")!;
 const players = document.querySelector<HTMLElement>("#players")!;
@@ -66,9 +90,11 @@ const catTail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3
 cat.add(catTail);
 scene.add(cat);
 const meshes = new Map<string, THREE.Group>();
-function createRat(own: boolean) {
+const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
+function createRat(color: string) {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: own ? 0xeaa36c : 0xaaa6b7 });
+  const material = new THREE.MeshStandardMaterial({ color });
+  ratMaterials.set(group, material);
   oval(group, material, [0, .35, -.1], [.46, .34, .58]);
   oval(group, material, [0, .4, .36], [.35, .29, .38]);
   oval(group, pink, [0, .38, .73], [.09, .07, .07]);
@@ -170,10 +196,11 @@ async function connect() {
     const spawnPlayer = (x: number, z: number) => {
       const name = nameInput.value.trim();
       localStorage.setItem("rat-name", name);
-      room.send("start", { name, x, z });
+      room.send("start", { name, color: selectedColor, x, z });
       document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
     };
     sendMoveWith = (x, z) => room.send("move", { x, z });
+    sendColor = (color) => room.send("color", color);
     const puzzle = document.querySelector<HTMLElement>("#puzzle")!;
     const progress = document.querySelector<HTMLElement>("#puzzle-progress")!;
     const escapeRat = document.querySelector<HTMLElement>("#escape-rat")!;
@@ -184,6 +211,7 @@ async function connect() {
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("resume", ({ state }: { state: Rat["state"] | null }) => {
       started = state !== null;
+      if (started) sendColor(selectedColor);
       spawn = state === null ? spawnPlayer : undefined;
       status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
     });
@@ -215,7 +243,7 @@ async function connect() {
       started = false;
       spawn = spawnPlayer;
       const mesh = meshes.get(room.sessionId);
-      if (mesh) { scene.remove(mesh); meshes.delete(room.sessionId); }
+      if (mesh) { scene.remove(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
       puzzle.hidden = true;
       choices.replaceChildren();
       progress.classList.remove("solved");
@@ -282,14 +310,15 @@ async function connect() {
       cat.position.set(catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); cagedMovement.delete(id); }
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
-        if (!mesh) { mesh = createRat(rat.id === room.sessionId); meshes.set(rat.id, mesh); scene.add(mesh); }
+        if (!mesh) { mesh = createRat(rat.color); meshes.set(rat.id, mesh); scene.add(mesh); }
         else if (rat.state !== "caged") {
           const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
+        ratMaterials.get(mesh)!.color.set(rat.color);
         if (rat.state === "caged") {
           const index = cagedIds.indexOf(rat.id);
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
@@ -315,7 +344,7 @@ async function connect() {
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
     room.send("resume");
-    room.onLeave(() => { clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
+    room.onLeave(() => { clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; sendColor = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

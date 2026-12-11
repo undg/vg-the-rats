@@ -28,8 +28,19 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
       const rat = world.rats.find((item: { id: string }) => item.id === sessionId);
       if (rat && rat.score > 0) resolve(rat);
     }));
-    room.send("start", { name: "Test", x: -8, z: -6 });
+    const observerSeesBlue = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
+      if (world.rats.some((rat: { id: string; color: string }) => rat.id === sessionId && rat.color === "#6a9fdf")) resolve();
+    }));
+    room.send("start", { name: "Test", color: "#6a9fdf", x: -8, z: -6 });
     const before = await worldWithRat;
+    assert.equal(before.color, "#6a9fdf");
+    await observerSeesBlue;
+    const observerSeesPurple = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
+      if (world.rats.some((rat: { id: string; color: string }) => rat.id === sessionId && rat.color === "#ad7fd4")) resolve();
+    }));
+    room.send("color", "#ad7fd4");
+    await observerSeesPurple;
+    room.send("color", "#000000");
     const worldWithoutRat = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (!world.rats.some((item: { id: string }) => item.id === sessionId)) resolve();
     }));
@@ -49,6 +60,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     const after = await restored;
     assert.equal(after.x, before.x);
     assert.equal(after.z, before.z);
+    assert.equal(after.color, "#ad7fd4");
     assert.ok(after.score >= before.score);
 
     Math.random = () => .999999;
