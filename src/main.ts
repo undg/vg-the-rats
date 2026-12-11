@@ -6,11 +6,12 @@ type Rat = { id: string; name: string; x: number; z: number; state: "free" | "ca
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
+app.innerHTML = '<div id="game"></div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const status = document.querySelector<HTMLElement>("#status")!;
 const players = document.querySelector<HTMLElement>("#players")!;
+const restart = document.querySelector<HTMLButtonElement>("#restart")!;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x92c8d1);
@@ -171,6 +172,24 @@ async function connect() {
     const questionText = document.querySelector<HTMLElement>("#puzzle-question")!;
     const choices = document.querySelector<HTMLElement>("#puzzle-choices")!;
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
+    restart.addEventListener("click", () => {
+      restart.disabled = true;
+      room.send("reset");
+    });
+    room.onMessage("reset", () => {
+      restart.disabled = true;
+      activePointer = undefined;
+      pointerTarget = undefined;
+      ownRat = undefined;
+      started = false;
+      const mesh = meshes.get(room.sessionId);
+      if (mesh) { scene.remove(mesh); meshes.delete(room.sessionId); }
+      puzzle.hidden = true;
+      choices.replaceChildren();
+      progress.classList.remove("solved");
+      status.textContent = "Watching. Tap or click the room to spawn.";
+      document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
+    });
     room.onMessage("puzzle", ({ result, question }: PuzzleMessage) => {
       if (result === "escaped") {
         progress.textContent = "Escape progress: 3 / 3";
@@ -232,13 +251,14 @@ async function connect() {
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
+          restart.disabled = false;
           status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Choose when to jump." : "Connected";
         }
       }
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
-    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
+    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

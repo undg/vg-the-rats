@@ -1,6 +1,6 @@
 import { Server, Room, Client } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { CAGE, CAT_START_SPEED, updateGame, type Rat, type Cat } from "./game";
+import { CAGE, CAT_START_SPEED, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
 class GameRoom extends Room {
   maxClients = 10;
@@ -9,6 +9,10 @@ class GameRoom extends Room {
   private cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED };
 
   onCreate() {
+    this.onMessage("reset", (client) => {
+      this.removePlayer(client.sessionId);
+      client.send("reset");
+    });
     this.onMessage("start", (client, input: unknown) => {
       if (this.rats.has(client.sessionId)) return;
       if (typeof input !== "object" || input === null) return;
@@ -63,7 +67,9 @@ class GameRoom extends Room {
     }, 50);
   }
 
-  onLeave(client: Client) { this.rats.delete(client.sessionId); this.puzzles.delete(client.sessionId); }
+  private removePlayer(id: string) { removeRat(this.rats, this.cat, id); this.puzzles.delete(id); }
+
+  onLeave(client: Client) { this.removePlayer(client.sessionId); }
 }
 
 const server = new Server({ transport: new WebSocketTransport() });

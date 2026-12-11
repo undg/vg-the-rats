@@ -2,6 +2,8 @@
 
 A first multiplayer prototype: connect automatically to watch the shared 3D room, then tap or click the room to spawn a rat at that position. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. The name is saved in the browser. Currently, refreshing starts a new rat; restoring progress after reconnecting is planned.
 
+Use **Restart** in the ☰ menu to remove your rat and return to watching. Tap or click the room to start again. This clears your escape progress without affecting other players or your saved name.
+
 ## Run locally
 
 Requires Node.js 22 or newer.

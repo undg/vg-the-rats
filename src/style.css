@@ -2,7 +2,7 @@
 body { margin: 0; font-family: system-ui, sans-serif; background: #222; color: #fff; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #game { position: fixed; inset: 0; }
-.panel { position: fixed; z-index: 1; top: .75rem; left: .75rem; display: flex; gap: .5rem; align-items: start; max-width: calc(100vw - 1.5rem); }
+.panel { position: fixed; z-index: 3; top: .75rem; left: .75rem; display: flex; gap: .5rem; align-items: start; max-width: calc(100vw - 1.5rem); }
 .panel summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #222d; cursor: pointer; font-size: 1.3rem; list-style: none; }
 .panel summary::-webkit-details-marker { display: none; }
 .menu { position: absolute; top: 44px; left: 0; margin-top: .5rem; padding: .75rem; border-radius: 10px; background: #222d; width: min(20rem, calc(100vw - 1.5rem)); }
@@ -11,6 +11,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 p { margin: .5rem 0; }
 input, button { font: inherit; padding: .5rem; border: 0; border-radius: 5px; }
 button { cursor: pointer; background: #f4bf62; }
+#restart { display: block; margin-top: .75rem; min-height: 44px; }
+#restart:disabled { opacity: .6; cursor: default; }
 #players { white-space: pre-line; font-size: .9rem; }
 #puzzle:not([hidden]) { position: fixed; z-index: 2; left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(28rem, calc(100vw - 2rem)); max-height: 80vh; overflow-y: auto; padding: 1rem; border-radius: 12px; background: #222f; box-shadow: 0 4px 20px #0006; }
 #puzzle h2 { font-size: 1.4rem; line-height: 1.35; margin: .75rem 0; }

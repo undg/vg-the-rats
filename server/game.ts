@@ -3,6 +3,11 @@ export type Cat = { x: number; z: number; carrying: string | null; speed: number
 export const CAT_START_SPEED = 3.5;
 export const CAGE = { x: -7, z: -5 };
 
+export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
+  rats.delete(id);
+  if (cat.carrying === id) cat.carrying = null;
+}
+
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
     if (rat.state === "jumping") {
