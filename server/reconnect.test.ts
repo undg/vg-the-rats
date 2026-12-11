@@ -68,11 +68,16 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     Math.random = random;
     assert.equal(question.prompt, "Which shape is like a ball?");
     const response = new Promise<any>((resolve) => returned!.onMessage("puzzle", resolve));
+    const observerSeesProgress = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
+      const rat = world.rats.find((item: { id: string }) => item.id === sessionId);
+      if (rat?.escapeProgress?.solved === 0 && rat.escapeProgress.total === 4) resolve();
+    }));
     returned.send("answer", { id: question.id, choice: 0 });
     const result = await response;
     assert.equal(result.result, "wrong");
     const current = result.question;
     assert.equal(current.total, 4);
+    await observerSeesProgress;
     const cagedToken = returned.reconnectionToken;
     returned.reconnection.enabled = false;
     const cagedGone = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {

@@ -74,7 +74,10 @@ export class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, color, x, z, state, score, jumpProgress }) => ({ id, name, color, x, z, state, score: Math.floor(score), jumpProgress })), cat: this.cat });
+      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, color, x, z, state, score, jumpProgress }) => {
+        const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
+        return { id, name, color, x, z, state, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
+      }), cat: this.cat });
     }, 50);
   }
 

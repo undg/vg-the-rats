@@ -3,9 +3,10 @@ import { Client } from "@colyseus/sdk";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
 import { createCage } from "./cage";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
+import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number };
+type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -243,7 +244,7 @@ async function connect() {
       started = false;
       spawn = spawnPlayer;
       const mesh = meshes.get(room.sessionId);
-      if (mesh) { scene.remove(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
+      if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
       puzzle.hidden = true;
       choices.replaceChildren();
       progress.classList.remove("solved");
@@ -310,7 +311,7 @@ async function connect() {
       cat.position.set(catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.color); meshes.set(rat.id, mesh); scene.add(mesh); }
@@ -328,6 +329,7 @@ async function connect() {
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
           const p = rat.jumpProgress ?? 0;
+        updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
           const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
           mesh.position.set(rat.x, height, rat.z);
         }
