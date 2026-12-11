@@ -1,9 +1,11 @@
 import { Server, Room, Client } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { CAT_START_SPEED, updateGame, type Rat, type Cat } from "./game";
+import { CAGE, CAT_START_SPEED, updateGame, type Rat, type Cat } from "./game";
+import { EscapePuzzles } from "./puzzles";
 class GameRoom extends Room {
   maxClients = 10;
   private rats = new Map<string, Rat>();
+  private puzzles = new Map<string, EscapePuzzles>();
   private cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED };
 
   onCreate() {
@@ -24,14 +26,38 @@ class GameRoom extends Room {
       rat.dx = length > 1 ? x / length : x;
       rat.dz = length > 1 ? z / length : z;
     });
+    this.onMessage("answer", (client, input: unknown) => {
+      const rat = this.rats.get(client.sessionId);
+      const puzzles = this.puzzles.get(client.sessionId);
+      if (!rat || rat.state !== "caged" || !puzzles || typeof input !== "object" || input === null) return;
+      const { id, choice } = input as Record<string, unknown>;
+      const result = puzzles.answer(id, choice);
+      if (result === "invalid") return;
+      if (result === "escaped") {
+        this.puzzles.delete(client.sessionId);
+        rat.state = "free";
+        rat.x = CAGE.x + 3;
+        rat.z = CAGE.z;
+        client.send("puzzle", { result });
+      } else {
+        client.send("puzzle", { result, question: puzzles.view() });
+      }
+    });
     this.setSimulationInterval((milliseconds) => {
       const dt = Math.min(milliseconds / 1000, 0.1);
       updateGame(this.rats, this.cat, dt);
+      for (const client of this.clients) {
+        if (this.rats.get(client.sessionId)?.state === "caged" && !this.puzzles.has(client.sessionId)) {
+          const puzzles = new EscapePuzzles();
+          this.puzzles.set(client.sessionId, puzzles);
+          client.send("puzzle", { result: "start", question: puzzles.view() });
+        }
+      }
       this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state }) => ({ id, name, x, z, state })), cat: this.cat });
     }, 50);
   }
 
-  onLeave(client: Client) { this.rats.delete(client.sessionId); }
+  onLeave(client: Client) { this.rats.delete(client.sessionId); this.puzzles.delete(client.sessionId); }
 }
 
 const server = new Server({ transport: new WebSocketTransport() });
