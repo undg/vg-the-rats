@@ -1,0 +1,18 @@
+setup = [
+  '''
+set -e
+
+ln -s ../.pissbox.toml .
+ln -s ../../.wk.toml .
+ln -s ../../AGENTS.md .
+ln -s ../../mise.toml .
+
+mise trust
+'''
+]
+
+teardown = [
+  '''
+pissbox -d . || printf '%s\n' 'Sandbox cleanup failed or none exists; continuing.' >&2
+'''
+]
