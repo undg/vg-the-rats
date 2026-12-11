@@ -173,11 +173,15 @@ async function connect() {
     const questionText = document.querySelector<HTMLElement>("#puzzle-question")!;
     const choices = document.querySelector<HTMLElement>("#puzzle-choices")!;
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
+    let selectedAnswer: HTMLButtonElement | undefined;
+    let answerTimer: ReturnType<typeof setTimeout> | undefined;
     restart.addEventListener("click", () => {
       restart.disabled = true;
       room.send("reset");
     });
     room.onMessage("reset", () => {
+      clearTimeout(answerTimer);
+      selectedAnswer = undefined;
       restart.disabled = true;
       activePointer = undefined;
       pointerTarget = undefined;
@@ -192,9 +196,12 @@ async function connect() {
       status.textContent = "Watching. Tap or click the room to spawn.";
       document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
     });
-    room.onMessage("puzzle", ({ result, question }: PuzzleMessage) => {
+    room.onMessage("puzzle", (message: PuzzleMessage) => {
+      const showResult = () => {
+      const { result, question } = message;
+      selectedAnswer = undefined;
       if (result === "escaped") {
-        progress.textContent = "Escape progress: 3 / 3";
+        progress.textContent = "Puzzles solved!";
         escapeRat.style.left = "calc(100% - 2rem)";
         progress.classList.remove("solved");
         void progress.offsetWidth;
@@ -218,17 +225,23 @@ async function connect() {
         progress.classList.add("solved");
       }
       questionText.textContent = question.prompt;
-      feedback.textContent = result === "wrong" ? "Not quite. Try again!" : result === "next" ? "Correct! One step closer." : "Solve three questions to escape.";
+      feedback.textContent = result === "wrong" ? (question.total < 10 ? "Try again. One extra puzzle!" : "Try again. Maximum 10 puzzles.") : result === "next" ? "Correct! One step closer." : "Solve the puzzles to escape.";
       choices.replaceChildren();
       question.choices.forEach((choice, index) => {
         const button = document.createElement("button");
         button.textContent = choice;
         button.addEventListener("click", () => {
+          selectedAnswer = button;
           for (const item of choices.querySelectorAll("button")) item.disabled = true;
           room.send("answer", { id: question.id, choice: index });
         });
         choices.appendChild(button);
       });
+      };
+      if (message.result !== "start" && selectedAnswer) {
+        selectedAnswer.classList.add(message.result === "wrong" ? "answer-wrong" : "answer-correct");
+        answerTimer = setTimeout(showResult, 350);
+      } else showResult();
     });
     room.onMessage("world", ({ rats, cat: catState }: World) => {
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
@@ -262,7 +275,7 @@ async function connect() {
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
-    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
+    room.onLeave(() => { clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

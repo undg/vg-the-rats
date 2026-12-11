@@ -49,6 +49,7 @@ export class EscapePuzzles {
   private current: Question;
   private version = 0;
   solved = 0;
+  private total = 3;
 
   constructor() {
     for (let i = this.remaining.length - 1; i > 0; i--) {
@@ -59,14 +60,17 @@ export class EscapePuzzles {
   }
 
   view() {
-    return { id: this.version, prompt: this.current.prompt, choices: this.current.choices, solved: this.solved, total: 3 };
+    return { id: this.version, prompt: this.current.prompt, choices: this.current.choices, solved: this.solved, total: this.total };
   }
 
   answer(id: unknown, choice: unknown): "wrong" | "next" | "escaped" | "invalid" {
     if (id !== this.version || !Number.isInteger(choice) || typeof choice !== "number" || choice < 0 || choice >= this.current.choices.length) return "invalid";
-    if (choice !== this.current.answer) return "wrong";
+    if (choice !== this.current.answer) {
+      this.total = Math.min(10, this.total + 1);
+      return "wrong";
+    }
     this.solved++;
-    if (this.solved === 3) return "escaped";
+    if (this.solved === this.total) return "escaped";
     this.current = this.remaining.pop()!;
     this.version++;
     return "next";
