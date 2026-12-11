@@ -7,6 +7,11 @@ class GameRoom extends Room {
   private cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED };
 
   onCreate() {
+    this.onMessage("start", (client, input: unknown) => {
+      if (this.rats.has(client.sessionId)) return;
+      const name = typeof input === "string" ? input.trim().slice(0, 20) : "";
+      this.rats.set(client.sessionId, { id: client.sessionId, name: name || "Rat", x: Math.random() * 4 - 2, z: Math.random() * 4 - 2, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" });
+    });
     this.onMessage("move", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);
       if (!rat || rat.state !== "free" || typeof input !== "object" || input === null) return;
@@ -21,11 +26,6 @@ class GameRoom extends Room {
       updateGame(this.rats, this.cat, dt);
       this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state }) => ({ id, name, x, z, state })), cat: this.cat });
     }, 50);
-  }
-
-  onJoin(client: Client, options: { name?: unknown }) {
-    const name = typeof options.name === "string" ? options.name.trim().slice(0, 20) : "";
-    this.rats.set(client.sessionId, { id: client.sessionId, name: name || "Rat", x: Math.random() * 4 - 2, z: Math.random() * 4 - 2, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" });
   }
 
   onLeave(client: Client) { this.rats.delete(client.sessionId); }

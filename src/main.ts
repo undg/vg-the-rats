@@ -5,7 +5,7 @@ import "./style.css";
 type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div class="panel"><h1>Cat & Rats</h1><form id="join"><input id="name" maxlength="20" placeholder="Your name" required aria-label="Your name"> <button>Join</button></form><p id="status">Enter your name to join.</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div>';
+app.innerHTML = '<div id="game"></div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details><button id="start" disabled>Start</button></div>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const status = document.querySelector<HTMLElement>("#status")!;
@@ -115,20 +115,22 @@ renderer.domElement.addEventListener("pointerup", stopPointer);
 renderer.domElement.addEventListener("pointercancel", stopPointer);
 renderer.domElement.addEventListener("lostpointercapture", stopPointer);
 
-document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const name = nameInput.value.trim();
-  if (!name) return;
-  localStorage.setItem("rat-name", name);
-  const button = document.querySelector<HTMLButtonElement>("button")!;
-  button.disabled = true;
-  status.textContent = "Connecting…";
+async function connect() {
+  const button = document.querySelector<HTMLButtonElement>("#start")!;
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
-    const room = await client.joinOrCreate("game", { name });
-    document.querySelector<HTMLFormElement>("#join")!.hidden = true;
-    status.textContent = "Connected";
+    const room = await client.joinOrCreate("game");
+    status.textContent = "Watching. Press Start to play.";
+    button.disabled = false;
+    button.addEventListener("click", () => {
+      const name = nameInput.value.trim();
+      localStorage.setItem("rat-name", name);
+      room.send("start", name);
+      button.disabled = true;
+      button.hidden = true;
+      document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
+    });
     sendMoveWith = (x, z) => room.send("move", { x, z });
     room.onMessage("world", ({ rats, cat: catState }: World) => {
       cat.position.set(catState.x, 0, catState.z);
@@ -146,9 +148,9 @@ document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", asy
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
-    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; sendMoveWith = () => {}; });
+    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; button.disabled = true; sendMoveWith = () => {}; });
   } catch {
-    status.textContent = "Could not join the game. Check the server and try again.";
-    button.disabled = false;
+    status.textContent = "Could not connect. Check the server and refresh.";
   }
-});
+}
+void connect();
