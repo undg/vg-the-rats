@@ -9,8 +9,11 @@ class GameRoom extends Room {
   onCreate() {
     this.onMessage("start", (client, input: unknown) => {
       if (this.rats.has(client.sessionId)) return;
-      const name = typeof input === "string" ? input.trim().slice(0, 20) : "";
-      this.rats.set(client.sessionId, { id: client.sessionId, name: name || "Rat", x: Math.random() * 4 - 2, z: Math.random() * 4 - 2, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" });
+      if (typeof input !== "object" || input === null) return;
+      const { name, x, z } = input as Record<string, unknown>;
+      if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z) || x < -9 || x > 9 || z < -7 || z > 7) return;
+      const playerName = typeof name === "string" ? name.trim().slice(0, 20) : "";
+      this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" });
     });
     this.onMessage("move", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);

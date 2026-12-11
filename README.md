@@ -1,6 +1,6 @@
 # Cat & Rats
 
-A first multiplayer prototype: connect automatically to watch the shared 3D room, then press Start to spawn a placeholder rat. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. The name is saved in the browser. Currently, refreshing starts a new rat; restoring progress after reconnecting is planned.
+A first multiplayer prototype: connect automatically to watch the shared 3D room, then tap or click the room to spawn a rat at that position. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. The name is saved in the browser. Currently, refreshing starts a new rat; restoring progress after reconnecting is planned.
 
 ## Run locally
 

@@ -5,7 +5,7 @@ import "./style.css";
 type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details><button id="start" disabled>Start</button></div>';
+app.innerHTML = '<div id="game"></div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const status = document.querySelector<HTMLElement>("#status")!;
@@ -43,27 +43,52 @@ for (let i = -2; i <= 2; i++) {
 }
 cage.position.set(-7, 0, -5);
 scene.add(cage);
-const cat = new THREE.Group();
-const catMaterial = new THREE.MeshStandardMaterial({ color: 0xd88641 });
-const catBody = new THREE.Mesh(new THREE.SphereGeometry(.8, 16, 12), catMaterial);
-catBody.scale.set(1, .8, 1.2); catBody.position.y = .65; cat.add(catBody);
-for (const x of [-.45, .45]) {
-  const ear = new THREE.Mesh(new THREE.ConeGeometry(.25, .55, 4), catMaterial);
-  ear.position.set(x, 1.4, -.4); cat.add(ear);
+const pink = new THREE.MeshStandardMaterial({ color: 0xe99c9e });
+const dark = new THREE.MeshStandardMaterial({ color: 0x302b31 });
+const cream = new THREE.MeshStandardMaterial({ color: 0xffe4bf });
+const sphere = new THREE.SphereGeometry(1, 16, 12);
+function oval(group: THREE.Group, material: THREE.Material, position: [number, number, number], scale: [number, number, number]) {
+  const mesh = new THREE.Mesh(sphere, material);
+  mesh.position.set(...position);
+  mesh.scale.set(...scale);
+  group.add(mesh);
+  return mesh;
 }
+const cat = new THREE.Group();
+const catMaterial = new THREE.MeshStandardMaterial({ color: 0xe49a4b });
+oval(cat, catMaterial, [0, .65, -.15], [.75, .6, .95]);
+oval(cat, catMaterial, [0, .9, .65], [.65, .57, .55]);
+oval(cat, cream, [0, .68, 1.12], [.36, .24, .17]);
+oval(cat, pink, [0, .82, 1.25], [.1, .07, .07]);
+for (const x of [-1, 1]) {
+  const ear = new THREE.Mesh(new THREE.ConeGeometry(.27, .55, 4), catMaterial);
+  ear.position.set(x * .43, 1.48, .55); ear.rotation.y = Math.PI / 4; cat.add(ear);
+  oval(cat, pink, [x * .43, 1.42, .72], [.12, .17, .05]);
+  oval(cat, dark, [x * .26, 1.02, 1.11], [.08, .11, .06]);
+  for (const z of [-.65, .5]) oval(cat, catMaterial, [x * .55, .25, z], [.23, .25, .3]);
+}
+const catTail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, .65, -.95), new THREE.Vector3(.2, .75, -1.4), new THREE.Vector3(.55, 1.1, -1.6), new THREE.Vector3(.5, 1.4, -1.45),
+]), 16, .13, 8, false), catMaterial);
+cat.add(catTail);
 scene.add(cat);
 const meshes = new Map<string, THREE.Group>();
 function createRat(own: boolean) {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: own ? 0xeaa36c : 0x9996a4 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(.48, 16, 12), material);
-  body.scale.set(1, .7, 1.3); body.position.y = .35; group.add(body);
-  for (const x of [-.27, .27]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(.18, 12, 8), material);
-    ear.position.set(x, .7, -.3); group.add(ear);
+  const material = new THREE.MeshStandardMaterial({ color: own ? 0xeaa36c : 0xaaa6b7 });
+  oval(group, material, [0, .35, -.1], [.46, .34, .58]);
+  oval(group, material, [0, .4, .36], [.35, .29, .38]);
+  oval(group, pink, [0, .38, .73], [.09, .07, .07]);
+  for (const x of [-1, 1]) {
+    oval(group, material, [x * .29, .67, .25], [.22, .24, .12]);
+    oval(group, pink, [x * .29, .68, .35], [.14, .16, .04]);
+    oval(group, dark, [x * .17, .48, .65], [.055, .065, .045]);
+    for (const z of [-.4, .35]) oval(group, pink, [x * .3, .1, z], [.12, .08, .16]);
   }
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(.04, .08, .8, 8), new THREE.MeshStandardMaterial({ color: 0xdc9f9c }));
-  tail.rotation.x = Math.PI / 2; tail.position.set(0, .18, .8); group.add(tail);
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, .25, -.6), new THREE.Vector3(.05, .2, -.95), new THREE.Vector3(.3, .18, -1.25), new THREE.Vector3(.5, .2, -1.22),
+  ]), 12, .045, 6, false), pink);
+  group.add(tail);
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -71,6 +96,8 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 
 let pointerTarget: THREE.Vector3 | undefined;
 let ownRat: THREE.Group | undefined;
+let spawn: ((x: number, z: number) => void) | undefined;
+let started = false;
 let sendMoveWith = (_x: number, _z: number) => {};
 function sendMove() {
   let x = 0, z = 0;
@@ -91,15 +118,24 @@ window.addEventListener("blur", () => { activePointer = undefined; pointerTarget
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let activePointer: number | undefined;
-function steer(event: PointerEvent) {
+function pointOnFloor(event: PointerEvent) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  pointerTarget = raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
+  return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
+}
+function steer(event: PointerEvent) {
+  pointerTarget = pointOnFloor(event);
   sendMove();
 }
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
+  if (!started) {
+    const point = pointOnFloor(event);
+    if (!spawn || !point || Math.abs(point.x) > 9 || Math.abs(point.z) > 7) return;
+    spawn(point.x, point.z);
+    started = true;
+  }
   activePointer = event.pointerId;
   renderer.domElement.setPointerCapture(event.pointerId);
   steer(event);
@@ -116,29 +152,31 @@ renderer.domElement.addEventListener("pointercancel", stopPointer);
 renderer.domElement.addEventListener("lostpointercapture", stopPointer);
 
 async function connect() {
-  const button = document.querySelector<HTMLButtonElement>("#start")!;
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
     const room = await client.joinOrCreate("game");
-    status.textContent = "Watching. Press Start to play.";
-    button.disabled = false;
-    button.addEventListener("click", () => {
+    status.textContent = "Watching. Tap or click the room to spawn.";
+    spawn = (x, z) => {
       const name = nameInput.value.trim();
       localStorage.setItem("rat-name", name);
-      room.send("start", name);
-      button.disabled = true;
-      button.hidden = true;
+      room.send("start", { name, x, z });
       document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
-    });
+    };
     sendMoveWith = (x, z) => room.send("move", { x, z });
     room.onMessage("world", ({ rats, cat: catState }: World) => {
+      const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
+      if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
       cat.position.set(catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.id === room.sessionId); meshes.set(rat.id, mesh); scene.add(mesh); }
+        else {
+          const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
+          if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
+        }
         mesh.position.set(rat.x, rat.state === "carried" ? .8 : 0, rat.z);
         if (rat.id === room.sessionId) {
           ownRat = mesh;
@@ -148,7 +186,7 @@ async function connect() {
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
-    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; button.disabled = true; sendMoveWith = () => {}; });
+    room.onLeave(() => { status.textContent = "Disconnected. Refresh to rejoin."; spawn = undefined; sendMoveWith = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }
