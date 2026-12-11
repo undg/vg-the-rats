@@ -239,7 +239,13 @@ async function connect() {
       });
       };
       if (message.result !== "start" && selectedAnswer) {
-        selectedAnswer.classList.add(message.result === "wrong" ? "answer-wrong" : "answer-correct");
+        const wrong = message.result === "wrong";
+        selectedAnswer.classList.add(wrong ? "answer-wrong" : "answer-correct");
+        const face = document.createElement("span");
+        face.className = `answer-face ${wrong ? "wrong" : "correct"}`;
+        face.textContent = wrong ? "😠" : "😄";
+        face.setAttribute("aria-hidden", "true");
+        selectedAnswer.appendChild(face);
         answerTimer = setTimeout(showResult, 350);
       } else showResult();
     });

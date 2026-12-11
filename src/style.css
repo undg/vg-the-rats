@@ -18,14 +18,17 @@ button { cursor: pointer; background: #f4bf62; }
 #puzzle:not([hidden]) { position: fixed; z-index: 2; left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(28rem, calc(100vw - 2rem)); max-height: 80vh; overflow-y: auto; padding: 1rem; border-radius: 12px; background: #222f; box-shadow: 0 4px 20px #0006; }
 #puzzle h2 { font-size: 1.4rem; line-height: 1.35; margin: .75rem 0; }
 #puzzle-choices { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-#puzzle-choices button { min-height: 48px; font-size: 1.2rem; line-height: 1.3; text-align: left; }
+#puzzle-choices button { position: relative; min-height: 48px; font-size: 1.2rem; line-height: 1.3; text-align: left; }
 #puzzle-choices button:disabled { opacity: .6; }
 #puzzle-choices button.answer-correct, #puzzle-choices button.answer-wrong { opacity: 1; outline: 4px solid; outline-offset: -4px; animation: answer-flash .35s ease; }
 #puzzle-choices button.answer-correct { outline-color: #188638; }
 #puzzle-choices button.answer-wrong { outline-color: #c92323; }
+.answer-face { position: absolute; z-index: 1; top: -.6rem; right: -.4rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; font-size: 1.3rem; line-height: 1; }
+.answer-face.correct { background: #63d36e; }
+.answer-face.wrong { background: #f05a5a; }
 @keyframes answer-flash { 50% { transform: scale(1.04); } }
 .escape-track { position: relative; height: 2rem; border-bottom: 2px solid #ffffff66; text-align: right; }
-#escape-rat { position: absolute; left: 0; transition: left .6s ease; }
+#escape-rat { position: absolute; left: 0; transform: scaleX(-1); transition: left .6s ease; }
 #puzzle-progress.solved { animation: progress-pop .5s ease; }
 @keyframes progress-pop { 50% { transform: scale(1.08); color: #f4bf62; } }
 @media (prefers-reduced-motion: reduce) { #puzzle-progress.solved, #puzzle-choices button.answer-correct, #puzzle-choices button.answer-wrong { animation: none; } #escape-rat { transition: none; } }
