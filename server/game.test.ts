@@ -22,6 +22,20 @@ test("cat catches a rat and carries it to the cage", () => {
   assert.deepEqual([cat.x, cat.z], restingPosition);
 });
 
+test("cat leaves the cage while a rat waits on the roof, then the rat can jump", () => {
+  const rat: Rat = { id: "a", name: "Rat", x: CAGE.x, z: CAGE.z, dx: 0, dz: 0, vx: 0, vz: 0, state: "roof" };
+  const cat: Cat = { x: CAGE.x, z: CAGE.z, carrying: null, speed: CAT_START_SPEED };
+  const rats = new Map([[rat.id, rat]]);
+  updateGame(rats, cat, .1);
+  assert.equal(rat.state, "roof");
+  assert.ok(cat.x > CAGE.x);
+  rat.state = "jumping";
+  rat.jumpProgress = 0;
+  for (let i = 0; i < 9; i++) updateGame(rats, cat, .1);
+  assert.equal(rat.state, "free");
+  assert.equal(rat.x, CAGE.x + 3);
+});
+
 test("cat resumes chasing if a carried rat disconnects", () => {
   const rat: Rat = { id: "b", name: "Rat", x: 2, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" };
   const cat: Cat = { x: 0, z: 0, carrying: "gone", speed: CAT_START_SPEED };

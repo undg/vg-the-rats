@@ -22,9 +22,9 @@ Open the Vite network address printed in the terminal on each device on the same
 - [x] Playtest multiplayer with two players on desktop and mobile over a local network.
 - [x] Add a placeholder cage and an AI cat that chases free rats, carries them, and returns them to the cage.
 - [x] Show carried rats at the cat's mouth as it turns toward the cage.
-- [x] Add cage escape puzzles: solve three simple maths or English questions to escape, with animated progress after each correct answer.
+- [x] Add cage escape puzzles: solve three simple maths or English questions, then choose when to jump from the cage.
 - [ ] Add player scores that increase while free and decrease while caged, never below zero.
 - [ ] Restore a disconnected player's position and progress if they return within two minutes; otherwise start them fresh.
-- [ ] Make the cat relax when all rats are caged and resume chasing when a rat escapes.
+- [ ] Add relaxing activities for the cat when all rats are caged; it currently walks away and waits.
 - [ ] Improve the room and placeholder characters with a cartoon style and animations.
 - [ ] Playtest and adjust movement, scoring, puzzle difficulty, and the player cap.

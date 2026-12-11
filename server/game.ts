@@ -1,10 +1,17 @@
-export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; state: "free" | "carried" | "caged" };
+export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number };
 export type Cat = { x: number; z: number; carrying: string | null; speed: number };
 export const CAT_START_SPEED = 3.5;
 export const CAGE = { x: -7, z: -5 };
 
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
+    if (rat.state === "jumping") {
+      rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
+      rat.x = CAGE.x + 3 * rat.jumpProgress;
+      rat.z = CAGE.z;
+      if (rat.jumpProgress === 1) { rat.state = "free"; delete rat.jumpProgress; }
+      continue;
+    }
     if (rat.state !== "free") continue;
     const targetX = rat.dx * 5, targetZ = rat.dz * 5;
     const changeX = targetX - rat.vx, changeZ = targetZ - rat.vz;
@@ -21,7 +28,13 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   const target = carried ? CAGE : [...rats.values()]
     .filter((rat) => rat.state === "free")
     .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
-  if (!target) return;
+  if (!target) {
+    const x = 5 - cat.x, z = 4 - cat.z;
+    const distance = Math.hypot(x, z);
+    const step = Math.min(distance, CAT_START_SPEED * dt);
+    if (distance > 0) { cat.x += x / distance * step; cat.z += z / distance * step; }
+    return;
+  }
 
   const x = target.x - cat.x, z = target.z - cat.z;
   const distance = Math.hypot(x, z);

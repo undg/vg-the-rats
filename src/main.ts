@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import "./style.css";
 
-type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" };
+type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -171,19 +171,20 @@ async function connect() {
     const questionText = document.querySelector<HTMLElement>("#puzzle-question")!;
     const choices = document.querySelector<HTMLElement>("#puzzle-choices")!;
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
-    let escapeTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("puzzle", ({ result, question }: PuzzleMessage) => {
-      if (escapeTimer) clearTimeout(escapeTimer);
       if (result === "escaped") {
         progress.textContent = "Escape progress: 3 / 3";
         escapeRat.style.left = "calc(100% - 2rem)";
         progress.classList.remove("solved");
         void progress.offsetWidth;
         progress.classList.add("solved");
-        questionText.textContent = "You escaped!";
+        questionText.textContent = "Ready to jump?";
         choices.replaceChildren();
-        feedback.textContent = "";
-        escapeTimer = setTimeout(() => { puzzle.hidden = true; }, 1000);
+        const jump = document.createElement("button");
+        jump.textContent = "Jump!";
+        jump.addEventListener("click", () => { room.send("jump"); puzzle.hidden = true; });
+        choices.appendChild(jump);
+        feedback.textContent = "Jump when the coast is clear.";
         return;
       }
       if (!question) return;
@@ -225,11 +226,13 @@ async function connect() {
           mesh.position.set(catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
-          mesh.position.set(rat.x, 0, rat.z);
+          const p = rat.jumpProgress ?? 0;
+          const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
+          mesh.position.set(rat.x, height, rat.z);
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Choose when to jump." : "Connected";
         }
       }
       if (pointerTarget) sendMove();

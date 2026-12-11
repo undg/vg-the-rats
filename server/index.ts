@@ -35,13 +35,19 @@ class GameRoom extends Room {
       if (result === "invalid") return;
       if (result === "escaped") {
         this.puzzles.delete(client.sessionId);
-        rat.state = "free";
-        rat.x = CAGE.x + 3;
+        rat.state = "roof";
+        rat.x = CAGE.x;
         rat.z = CAGE.z;
         client.send("puzzle", { result });
       } else {
         client.send("puzzle", { result, question: puzzles.view() });
       }
+    });
+    this.onMessage("jump", (client) => {
+      const rat = this.rats.get(client.sessionId);
+      if (!rat || rat.state !== "roof") return;
+      rat.state = "jumping";
+      rat.jumpProgress = 0;
     });
     this.setSimulationInterval((milliseconds) => {
       const dt = Math.min(milliseconds / 1000, 0.1);
@@ -53,7 +59,7 @@ class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state }) => ({ id, name, x, z, state })), cat: this.cat });
+      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state, jumpProgress }) => ({ id, name, x, z, state, jumpProgress })), cat: this.cat });
     }, 50);
   }
 
