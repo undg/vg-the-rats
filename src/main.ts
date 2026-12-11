@@ -158,9 +158,13 @@ async function connect() {
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
-    const room = await client.joinOrCreate("game");
-    status.textContent = "Watching. Tap or click the room to spawn.";
-    spawn = (x, z) => {
+    const token = localStorage.getItem("rat-reconnection-token");
+    let room;
+    try { room = token ? await client.reconnect(token) : await client.joinOrCreate("game"); }
+    catch { room = await client.joinOrCreate("game"); }
+    localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
+    status.textContent = "Connecting…";
+    const spawnPlayer = (x: number, z: number) => {
       const name = nameInput.value.trim();
       localStorage.setItem("rat-name", name);
       room.send("start", { name, x, z });
@@ -175,6 +179,24 @@ async function connect() {
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
     let selectedAnswer: HTMLButtonElement | undefined;
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
+    room.onMessage("resume", ({ state }: { state: Rat["state"] | null }) => {
+      started = state !== null;
+      spawn = state === null ? spawnPlayer : undefined;
+      status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
+    });
+    room.onDrop(() => {
+      clearTimeout(answerTimer);
+      selectedAnswer = undefined;
+      activePointer = undefined;
+      pointerTarget = undefined;
+      spawn = undefined;
+      puzzle.hidden = true;
+      status.textContent = "Reconnecting…";
+    });
+    room.onReconnect(() => {
+      localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
+      room.send("resume");
+    });
     restart.addEventListener("click", () => {
       restart.disabled = true;
       room.send("reset");
@@ -188,6 +210,7 @@ async function connect() {
       ownRat = undefined;
       score.hidden = true;
       started = false;
+      spawn = spawnPlayer;
       const mesh = meshes.get(room.sessionId);
       if (mesh) { scene.remove(mesh); meshes.delete(room.sessionId); }
       puzzle.hidden = true;
@@ -281,6 +304,7 @@ async function connect() {
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
     });
+    room.send("resume");
     room.onLeave(() => { clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
