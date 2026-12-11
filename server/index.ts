@@ -19,7 +19,7 @@ class GameRoom extends Room {
       const { name, x, z } = input as Record<string, unknown>;
       if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z) || x < -9 || x > 9 || z < -7 || z > 7) return;
       const playerName = typeof name === "string" ? name.trim().slice(0, 20) : "";
-      this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, state: "free" });
+      this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" });
     });
     this.onMessage("move", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);
@@ -63,7 +63,7 @@ class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state, jumpProgress }) => ({ id, name, x, z, state, jumpProgress })), cat: this.cat });
+      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, x, z, state, score, jumpProgress }) => ({ id, name, x, z, state, score: Math.floor(score), jumpProgress })), cat: this.cat });
     }, 50);
   }
 

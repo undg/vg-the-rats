@@ -2,7 +2,7 @@
 
 A first multiplayer prototype: connect automatically to watch the shared 3D room, then tap or click the room to spawn a rat at that position. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. The name is saved in the browser. Currently, refreshing starts a new rat; restoring progress after reconnecting is planned.
 
-Use **Restart** in the ☰ menu to remove your rat and return to watching. Tap or click the room to start again. This clears your escape progress without affecting other players or your saved name.
+Use **Restart** in the ☰ menu to remove your rat and return to watching. Tap or click the room to start again. This clears your score and escape progress without affecting other players or your saved name. Your score gains 10 points per second while free and loses 10 per second in the cage, down to zero. It pauses while being carried, on the cage, or jumping.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Open the Vite network address printed in the terminal on each device on the same
 - [x] Add a placeholder cage and an AI cat that chases free rats, carries them, and returns them to the cage.
 - [x] Show carried rats at the cat's mouth as it turns toward the cage.
 - [x] Add cage escape puzzles: solve three simple maths or English questions, then choose when to jump from the cage.
-- [ ] Add player scores that increase while free and decrease while caged, never below zero.
+- [x] Add player scores that increase while free and decrease while caged, never below zero.
 - [ ] Restore a disconnected player's position and progress if they return within two minutes; otherwise start them fresh.
 - [ ] Add relaxing activities for the cat when all rats are caged; it currently walks away and waits.
 - [ ] Improve the room and placeholder characters with a cartoon style and animations.
