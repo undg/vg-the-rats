@@ -7,14 +7,14 @@ test("score rises while free, falls in the cage, and never goes below zero", () 
   const rats = new Map([[rat.id, rat]]);
   const cat: Cat = { x: 8, z: 6, carrying: null, speed: CAT_START_SPEED };
   updateGame(rats, cat, 2);
-  assert.equal(rat.score, 20);
+  assert.equal(rat.score, 2278);
   rat.state = "carried";
   updateGame(rats, cat, .5);
-  assert.equal(rat.score, 20);
+  assert.equal(rat.score, 2278);
   rat.state = "caged";
   updateGame(rats, cat, .5);
-  assert.equal(rat.score, 15);
-  updateGame(rats, cat, 2);
+  assert.equal(rat.score, 2218.5);
+  updateGame(rats, cat, 19);
   assert.equal(rat.score, 0);
   rat.state = "roof";
   updateGame(rats, cat, .5);

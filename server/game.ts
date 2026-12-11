@@ -2,6 +2,9 @@ export type Rat = { id: string; name: string; x: number; z: number; dx: number; 
 export type Cat = { x: number; z: number; carrying: string | null; speed: number };
 export const CAT_START_SPEED = 3.5;
 export const CAGE = { x: -7, z: -5 };
+const SCORE_RATE = 17;
+const FREE_MULTIPLIER = 67;
+const CAGED_MULTIPLIER = 7;
 
 export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
   rats.delete(id);
@@ -10,8 +13,8 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
 
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
-    if (rat.state === "free") rat.score += 10 * dt;
-    else if (rat.state === "caged") rat.score = Math.max(0, rat.score - 10 * dt);
+    if (rat.state === "free") rat.score += SCORE_RATE * FREE_MULTIPLIER * dt;
+    else if (rat.state === "caged") rat.score = Math.max(0, rat.score - SCORE_RATE * CAGED_MULTIPLIER * dt);
     if (rat.state === "jumping") {
       rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
       rat.x = CAGE.x + 3 * rat.jumpProgress;
