@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
+import { createCage } from "./cage";
+import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import "./style.css";
 
 type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number };
@@ -33,19 +35,7 @@ for (const [x, z, w, d] of [[0,-8,20,0.3], [0,8,20,0.3], [-10,0,0.3,16], [10,0,0
   wall.position.set(x, .5, z);
   scene.add(wall);
 }
-const cage = new THREE.Group();
-const cageMaterial = new THREE.MeshStandardMaterial({ color: 0x6d7882 });
-for (let i = -2; i <= 2; i++) {
-  for (const side of [-1, 1]) {
-    for (const [x, z] of [[i * .5, side], [side, i * .5]]) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 2, 8), cageMaterial);
-      bar.position.set(x, 1, z);
-      cage.add(bar);
-    }
-  }
-}
-cage.position.set(-7, 0, -5);
-scene.add(cage);
+scene.add(createCage());
 const pink = new THREE.MeshStandardMaterial({ color: 0xe99c9e });
 const dark = new THREE.MeshStandardMaterial({ color: 0x302b31 });
 const cream = new THREE.MeshStandardMaterial({ color: 0xffe4bf });
@@ -95,7 +85,20 @@ function createRat(own: boolean) {
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-renderer.setAnimationLoop(() => renderer.render(scene, camera));
+const cagedMovement = new Map<string, CageMovement>();
+let lastFrame = 0;
+renderer.setAnimationLoop((time) => {
+  const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
+  lastFrame = time;
+  for (const [id, movement] of cagedMovement) {
+    const mesh = meshes.get(id);
+    if (!mesh) continue;
+    moveCagedRat(movement, dt);
+    mesh.position.set(-7 + movement.x, .2, -5 + movement.z);
+    mesh.rotation.y = movement.angle;
+  }
+  renderer.render(scene, camera);
+});
 
 let pointerTarget: THREE.Vector3 | undefined;
 let ownRat: THREE.Group | undefined;
@@ -225,6 +228,7 @@ async function connect() {
       selectedAnswer = undefined;
       if (result === "escaped") {
         progress.textContent = "Puzzles solved!";
+      cagedMovement.delete(room.sessionId);
         escapeRat.style.left = "calc(100% - 2rem)";
         progress.classList.remove("solved");
         void progress.offsetWidth;
@@ -277,15 +281,20 @@ async function connect() {
       if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
       cat.position.set(catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); }
+      const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.id === room.sessionId); meshes.set(rat.id, mesh); scene.add(mesh); }
-        else {
+        else if (rat.state !== "caged") {
           const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
-        if (rat.state === "carried") {
+        if (rat.state === "caged") {
+          const index = cagedIds.indexOf(rat.id);
+          if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
+        } else if (rat.state === "carried") {
+          cagedMovement.delete(rat.id);
           mesh.position.set(catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
@@ -298,6 +307,7 @@ async function connect() {
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;
+          cagedMovement.delete(rat.id);
           status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Choose when to jump." : "Connected";
         }
       }
