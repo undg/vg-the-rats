@@ -20,8 +20,9 @@ Open the Vite network address printed in the terminal on each device on the same
 - [x] Add LAN multiplayer rooms for up to 10 players, with browser-saved names.
 - [x] Add mouse and touch steering toward the pointer, with acceleration and deceleration.
 - [x] Playtest multiplayer with two players on desktop and mobile over a local network.
-- [ ] Add an AI cat that chases free rats, carries caught rats in its mouth, and returns them to the cage.
-- [ ] Add cage escape puzzles: solve three simple addition or subtraction questions to escape, with an animation after each answer.
+- [x] Add a placeholder cage and an AI cat that chases free rats, carries them, and returns them to the cage.
+- [ ] Improve the carrying animation so the cat visibly holds the rat in its mouth.
+- [ ] Add cage escape puzzles: solve three simple addition or subtraction questions to escape, with an animation after each answer. Until then, captured rats remain in the cage.
 - [ ] Add player scores that increase while free and decrease while caged, never below zero.
 - [ ] Restore a disconnected player's position and progress if they return within two minutes; otherwise start them fresh.
 - [ ] Make the cat relax when all rats are caged and resume chasing when a rat escapes.

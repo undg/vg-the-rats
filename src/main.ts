@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import "./style.css";
 
-type Rat = { id: string; name: string; x: number; z: number };
+type Rat = { id: string; name: string; x: number; z: number; state: "free" | "carried" | "caged" };
+type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div class="panel"><h1>Cat & Rats</h1><form id="join"><input id="name" maxlength="20" placeholder="Your name" required aria-label="Your name"> <button>Join</button></form><p id="status">Enter your name to join.</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
@@ -29,6 +30,28 @@ for (const [x, z, w, d] of [[0,-8,20,0.3], [0,8,20,0.3], [-10,0,0.3,16], [10,0,0
   wall.position.set(x, .5, z);
   scene.add(wall);
 }
+const cage = new THREE.Group();
+const cageMaterial = new THREE.MeshStandardMaterial({ color: 0x6d7882 });
+for (let i = -2; i <= 2; i++) {
+  for (const side of [-1, 1]) {
+    for (const [x, z] of [[i * .5, side], [side, i * .5]]) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 2, 8), cageMaterial);
+      bar.position.set(x, 1, z);
+      cage.add(bar);
+    }
+  }
+}
+cage.position.set(-7, 0, -5);
+scene.add(cage);
+const cat = new THREE.Group();
+const catMaterial = new THREE.MeshStandardMaterial({ color: 0xd88641 });
+const catBody = new THREE.Mesh(new THREE.SphereGeometry(.8, 16, 12), catMaterial);
+catBody.scale.set(1, .8, 1.2); catBody.position.y = .65; cat.add(catBody);
+for (const x of [-.45, .45]) {
+  const ear = new THREE.Mesh(new THREE.ConeGeometry(.25, .55, 4), catMaterial);
+  ear.position.set(x, 1.4, -.4); cat.add(ear);
+}
+scene.add(cat);
 const meshes = new Map<string, THREE.Group>();
 function createRat(own: boolean) {
   const group = new THREE.Group();
@@ -107,14 +130,18 @@ document.querySelector<HTMLFormElement>("#join")!.addEventListener("submit", asy
     document.querySelector<HTMLFormElement>("#join")!.hidden = true;
     status.textContent = "Connected";
     sendMoveWith = (x, z) => room.send("move", { x, z });
-    room.onMessage("rats", (rats: Rat[]) => {
+    room.onMessage("world", ({ rats, cat: catState }: World) => {
+      cat.position.set(catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); meshes.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.id === room.sessionId); meshes.set(rat.id, mesh); scene.add(mesh); }
-        mesh.position.set(rat.x, 0, rat.z);
-        if (rat.id === room.sessionId) ownRat = mesh;
+        mesh.position.set(rat.x, rat.state === "carried" ? .8 : 0, rat.z);
+        if (rat.id === room.sessionId) {
+          ownRat = mesh;
+          status.textContent = rat.state === "caged" ? "Caught! Escape puzzles are coming later." : rat.state === "carried" ? "The cat caught you!" : "Connected";
+        }
       }
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
