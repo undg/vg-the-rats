@@ -1,3 +1,6 @@
 !.wk.toml
 !.wk/.pissbox.toml
 !.pissbox.toml
+
+node_modules/
+dist/
