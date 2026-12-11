@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { CAGE, CAT_START_SPEED, removeRat, updateGame, type Rat, type Cat } from "./game";
+import { CAGE, CAT_START_SPEED, placeRatOnRoof, removeRat, updateGame, type Rat, type Cat } from "./game";
 
 test("score rises while free, falls in the cage, and never goes below zero", () => {
   const rat: Rat = { id: "a", name: "Rat", x: -8, z: -6, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
@@ -42,6 +42,38 @@ test("cat catches a rat and carries it to the cage", () => {
   updateGame(rats, cat, .1);
   assert.equal(cat.speed, CAT_START_SPEED);
   assert.deepEqual([cat.x, cat.z], restingPosition);
+});
+
+test("cat delivers a rat without entering the cage", () => {
+  const rat: Rat = { id: "a", name: "Rat", x: 0, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "carried" };
+  const cat: Cat = { x: 0, z: 0, carrying: rat.id, speed: CAT_START_SPEED };
+  const rats = new Map([[rat.id, rat]]);
+  while (rat.state === "carried") {
+    updateGame(rats, cat, .05);
+    assert.ok(Math.max(Math.abs(cat.x - CAGE.x), Math.abs(cat.z - CAGE.z)) >= 3.1);
+  }
+  assert.equal(rat.state, "caged");
+  assert.deepEqual([rat.x, rat.z], [CAGE.x, CAGE.z]);
+});
+
+test("roof positions stay distinct and jumping starts from the assigned position", () => {
+  const rats = new Map<string, Rat>();
+  for (let i = 0; i < 10; i++) {
+    const rat: Rat = { id: String(i), name: "Rat", x: CAGE.x, z: CAGE.z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "caged" };
+    rats.set(rat.id, rat);
+    placeRatOnRoof(rat, rats.values());
+  }
+  assert.equal(new Set([...rats.values()].map(({ x, z }) => `${x},${z}`)).size, 10);
+  const rat = rats.get("0")!;
+  const startX = rat.x, startZ = rat.z;
+  rat.state = "jumping";
+  const cat: Cat = { x: 8, z: 6, carrying: null, speed: CAT_START_SPEED };
+  updateGame(rats, cat, .1);
+  assert.ok(rat.x > startX && rat.x < CAGE.x + 3);
+  assert.equal(rat.z, startZ);
+  for (let i = 0; i < 8; i++) updateGame(rats, cat, .1);
+  assert.equal(rat.x, CAGE.x + 3);
+  assert.equal(rat.state, "free");
 });
 
 test("cat leaves the cage while a rat waits on the roof, then the rat can jump", () => {

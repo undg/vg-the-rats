@@ -1,5 +1,5 @@
 import { Room, Client } from "colyseus";
-import { CAGE, CAT_START_SPEED, removeRat, updateGame, type Rat, type Cat } from "./game";
+import { CAT_START_SPEED, placeRatOnRoof, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
 export class GameRoom extends Room {
   maxClients = 10;
@@ -46,9 +46,7 @@ export class GameRoom extends Room {
       if (result === "invalid") return;
       if (result === "escaped") {
         this.puzzles.delete(client.sessionId);
-        rat.state = "roof";
-        rat.x = CAGE.x;
-        rat.z = CAGE.z;
+        placeRatOnRoof(rat, [...this.rats.values(), ...this.disconnected.values()]);
         client.send("puzzle", { result });
       } else {
         client.send("puzzle", { result, question: puzzles.view() });
