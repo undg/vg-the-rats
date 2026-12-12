@@ -59,8 +59,8 @@ Saving a level restarts its active game: players return to the cage roof with sc
 
 - [x] Inspect the existing game, room, object, and rendering architecture; agree on level storage, session boundaries, and editor interaction. Start with 90° rotation and revision-checked saves.
 - [x] Define and validate a shared level format with 20 stable slots, required objects, movable and rotatable objects, and no enforced placement padding. Test malformed data and object constraints.
-- [!] Persist levels on the server across restarts; load defaults for new slots without overwriting existing designs. The storage component and its tests are in place, but it is not yet connected to the running server.
-- [ ] Load the selected level in its own multiplayer game, applying object positions and rotations consistently to rendering, collisions, navigation, spawning, scoring, and cat behavior.
+- [x] Persist levels on the server across restarts; load defaults for new slots without overwriting existing designs. The server exposes revision-checked level storage; `LEVEL_DATA_DIR` overrides the default `data/levels` directory.
+- [!] Load the selected level in its own multiplayer game, applying object positions and rotations consistently to rendering, collisions, navigation, spawning, scoring, and cat behavior.
 - [ ] Add the level list and selection to the hamburger menu, with a designer button beside each level.
 - [ ] Build the designer: object palette, selection, placement, movement, rotation, removal, and required-object protection for mouse and touch.
 - [ ] Save designs to the server and reload players in the affected level without disrupting other levels. Test multiplayer and reconnect behavior.
