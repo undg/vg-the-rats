@@ -232,9 +232,27 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
   }
   delete cat.relax;
   const onSofa = cat.surface === "sofa";
-  const destination = onSofa ? target : nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
+  let destination = onSofa ? target : nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
+  let waypoint = onSofa ? destination : destination && nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
+  if (!onSofa && pursuedSofa && pursued) {
+    const x = Math.max(sofa.x - sofa.width / 2 + .1, Math.min(sofa.x + sofa.width / 2 - .1, pursued.x));
+    const z = Math.max(sofa.z - sofa.depth / 2 + .1, Math.min(sofa.z + sofa.depth / 2 - .1, pursued.z));
+    const landing = { x, z };
+    const otherObstacles = OBSTACLES.filter((box) => box.id !== sofa.id);
+    const approaches = [
+      { x: sofa.x - sofa.width / 2 - CAT_RADIUS - .01, z },
+      { x: sofa.x + sofa.width / 2 + CAT_RADIUS + .01, z },
+      { x, z: sofa.z - sofa.depth / 2 - CAT_RADIUS - .01 },
+      { x, z: sofa.z + sofa.depth / 2 + CAT_RADIUS + .01 },
+    ].sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z));
+    destination = undefined; waypoint = undefined;
+    for (const approach of approaches) {
+      if (nextWaypoint(approach, landing, otherObstacles, 0) !== landing) continue;
+      const route = nextWaypoint(cat, approach, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
+      if (route) { destination = approach; waypoint = route; break; }
+    }
+  }
   if (!destination) return;
-  const waypoint = onSofa ? destination : nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
   if (!waypoint) return;
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);

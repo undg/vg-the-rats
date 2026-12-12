@@ -48,6 +48,31 @@ test("the cat chases a rat on the bed and jumps up to catch it", () => {
   assert.equal(catHeight(cat), .8);
 });
 
+for (const type of ["cat-bed", "sofa"] as const) {
+  test(`the cat approaches a ${type} around a wall instead of jumping through it`, () => {
+    const design = defaultLevelDesign();
+    design.objects = design.objects.filter((object) => object.type !== "wall");
+    const furniture = design.objects.find((object) => object.type === type)!;
+    furniture.x = -14; furniture.z = 4;
+    design.objects.push({ id: "blocking-wall", type: "wall", x: -14, z: 2, rotation: 0, length: 10 });
+    const level = createLevelRuntime(design);
+    const rat = ratAt(-14, 4);
+    rat.state = "roof"; rat.surface = "sofa"; rat.surfaceId = furniture.id;
+    const cat: Cat = { x: -14, z: 0, speed: CAT_START_SPEED, carrying: null };
+    const rats = new Map([[rat.id, rat]]);
+    let jumped = false;
+    for (let i = 0; i < 600 && !cat.carrying; i++) {
+      updateGame(rats, cat, .05, level);
+      if (cat.jumpEndSurface === "sofa") {
+        jumped = true;
+        assert.ok(cat.jumpStart!.z > 2.15, "jump must start on the furniture side of the wall");
+      }
+    }
+    assert.equal(jumped, true);
+    assert.equal(cat.carrying, rat.id);
+  });
+}
+
 test("the cat sleeps on a nearby cat bed", () => {
   const level = levelWithBed();
   const cat: Cat = { x: -19, z: 12, speed: CAT_START_SPEED, carrying: null };
