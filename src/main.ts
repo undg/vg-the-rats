@@ -239,22 +239,22 @@ function createChild(isGirl: boolean) {
   const shoe = new THREE.MeshStandardMaterial({ color: 0xb74f3e });
   const sole = new THREE.MeshStandardMaterial({ color: 0xf3e9d5 });
   const shirtTrim = new THREE.MeshStandardMaterial({ color: isGirl ? 0x684d87 : 0x386798 });
-  oval(kid, shirt, [0, 1.55, 0], [.55, .7, .35]);
+  oval(kid, shirt, [0, 1.55, 0], [isGirl ? .43 : .55, isGirl ? .64 : .7, isGirl ? .28 : .35]);
   if (isGirl) {
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.43, .76, .75, 24), shirt);
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.34, .64, .75, 24), shirt);
     skirt.position.y = 1.07;
     skirt.scale.z = .8;
     kid.add(skirt);
-    const hem = new THREE.Mesh(new THREE.CylinderGeometry(.74, .76, .065, 24), sole);
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(.62, .64, .065, 24), sole);
     hem.position.y = .72;
     hem.scale.z = .8;
     kid.add(hem);
-    oval(kid, sole, [0, 1.45, 0], [.46, .055, .34]);
+    oval(kid, sole, [0, 1.45, 0], [.36, .055, .27]);
     for (const side of [-1, 1]) {
-      const ribbon = oval(kid, sole, [side * .1, 1.46, .35], [.12, .075, .045]);
+      const ribbon = oval(kid, sole, [side * .1, 1.46, .28], [.12, .075, .045]);
       ribbon.rotation.z = side * .3;
     }
-    oval(kid, shirtTrim, [0, 1.46, .39], [.055, .055, .035]);
+    oval(kid, shirtTrim, [0, 1.46, .32], [.055, .055, .035]);
   } else {
     oval(kid, shirtTrim, [0, 1.05, 0], [.51, .09, .34]);
   }
@@ -271,7 +271,7 @@ function createChild(isGirl: boolean) {
     new THREE.Vector3(-.13, 2.32, .36), new THREE.Vector3(0, 2.29, .4), new THREE.Vector3(.13, 2.32, .36),
   ]), 12, .015, 4, false), dark);
   kid.add(smile);
-  oval(kid, sole, [-.22, 1.68, .33], [.1, .13, .025]);
+  oval(kid, sole, [isGirl ? -.17 : -.22, 1.68, isGirl ? .26 : .33], [.1, .13, .025]);
   const kidLegs: THREE.Group[] = [], kidKnees: THREE.Group[] = [], kidFeet: THREE.Group[] = [], kidArms: THREE.Group[] = [];
   for (const x of [-1, 1]) {
     const leg = new THREE.Group();
@@ -293,7 +293,7 @@ function createChild(isGirl: boolean) {
     kid.add(leg);
     kidLegs.push(leg);
     const arm = new THREE.Group();
-    arm.position.set(x * .57, 1.94, 0);
+    arm.position.set(x * (isGirl ? .45 : .57), 1.94, 0);
     const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.115, .12, 6, 12), shirt);
     sleeve.position.set(x * .04, -.14, 0);
     arm.add(sleeve);
@@ -306,7 +306,6 @@ function createChild(isGirl: boolean) {
     kidArms.push(arm);
     oval(kid, skin, [x * .46, 2.53, 0], [.13, .18, .12]);
     oval(kid, pink, [x * .52, 2.53, .07], [.05, .1, .035]);
-    oval(kid, pink, [x * .3, 2.4, .34], [.09, .055, .035]);
     oval(kid, sole, [x * .17, 2.6, .39], [.1, .12, .045]);
     oval(kid, dark, [x * .17, 2.59, .43], [.055, .075, .025]);
     oval(kid, eyeHighlight, [x * .17 - .018, 2.62, .45], [.02, .025, .012]);
