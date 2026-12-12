@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { CAT_ITEMS } from "../shared/level";
+import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
 import { createSofa } from "./sofa";
+import { createInteriorWallSegment } from "./interior-wall";
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color });
 const bowlMaterial = material(0x5f9fb9);
@@ -71,6 +72,12 @@ export function createCatItems() {
     const mesh = factories[item.type]();
     mesh.position.set(item.x, 0, item.z);
     items.add(mesh);
+  }
+  for (const { x, z, width, depth } of INTERIOR_WALLS) {
+    const wall = createInteriorWallSegment(Math.max(width, depth));
+    if (depth > width) wall.rotation.y = Math.PI / 2;
+    wall.position.set(x, 0, z);
+    items.add(wall);
   }
   return items;
 }

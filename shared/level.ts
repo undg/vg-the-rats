@@ -8,6 +8,10 @@ export const CAT_ITEMS = [
   { type: "fireplace", x: -8, z: -LEVEL.depth / 2 + .15 + .8, width: 4, depth: 1.6 },
   { type: "sofa", x: 10, z: 5, width: 4, depth: 2.4 },
 ] as const;
+export const INTERIOR_WALLS = [
+  { x: -7, z: -5, width: .3, depth: 8 },
+  { x: 4, z: 13, width: 10, depth: .3 },
+] as const;
 const noClearance = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 const frontAndSides = { minX: 2, maxX: 2, minZ: 0, maxZ: 2 };
 export const LAYOUT_PLACEMENTS: Placement[] = [
@@ -17,6 +21,11 @@ export const LAYOUT_PLACEMENTS: Placement[] = [
     footprint: { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 },
     clearance: type === "cat-bed" ? noClearance : frontAndSides,
   })),
+  ...INTERIOR_WALLS.map(({ x, z, width, depth }, i) => ({
+    id: `interior-wall-${i}`,
+    footprint: { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 },
+    clearance: noClearance,
+  })),
 ];
 export const LAYOUT_BOUNDS = { minX: -LEVEL.width / 2 + .15, maxX: LEVEL.width / 2 - .15, minZ: -LEVEL.depth / 2 + .15, maxZ: LEVEL.depth / 2 - .15 };
 const conflicts = validatePlacements(LAYOUT_BOUNDS, LAYOUT_PLACEMENTS);
@@ -24,7 +33,7 @@ if (conflicts.length) throw new Error(`Invalid level placement: ${JSON.stringify
 
 export const OBSTACLES = [
   { minX: CAGE.x - 2.2, maxX: CAGE.x + 2.2, minZ: CAGE.z - 2.2, maxZ: CAGE.z + 2.2 },
-  ...CAT_ITEMS.map(({ x, z, width, depth }) => ({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 })),
+  ...[...CAT_ITEMS, ...INTERIOR_WALLS].map(({ x, z, width, depth }) => ({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 })),
 ];
 export const RAT_RADIUS = .45;
 export const CAT_RADIUS = .6;
