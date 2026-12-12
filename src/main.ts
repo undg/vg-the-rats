@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
-import { CAGE, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_ITEMS, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import type { CatRelaxation } from "../shared/cat-activity";
 import { isBlocked } from "../shared/collision";
 import { createCage } from "./cage";
 import { createCatItems } from "./cat-items";
@@ -11,7 +12,7 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import "./style.css";
 
 type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
-type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
+type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null; relax?: CatRelaxation } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
@@ -100,7 +101,22 @@ const catTail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3
   new THREE.Vector3(0, .65, -.95), new THREE.Vector3(.2, .75, -1.4), new THREE.Vector3(.55, 1.1, -1.6), new THREE.Vector3(.5, 1.4, -1.45),
 ]), 16, .13, 8, false), catMaterial);
 cat.add(catTail);
+const sleepCanvas = document.createElement("canvas");
+sleepCanvas.width = 128; sleepCanvas.height = 96;
+const sleepContext = sleepCanvas.getContext("2d")!;
+sleepContext.font = "bold 60px sans-serif";
+sleepContext.lineWidth = 6;
+sleepContext.strokeStyle = "#453b39";
+sleepContext.fillStyle = "white";
+sleepContext.strokeText("Zz", 8, 66);
+sleepContext.fillText("Zz", 8, 66);
+const sleepSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(sleepCanvas), transparent: true, depthWrite: false }));
+sleepSign.position.set(0, 3, 0);
+sleepSign.scale.set(1.4, 1.05, 1);
+sleepSign.visible = false;
+cat.add(sleepSign);
 scene.add(cat);
+let catRelaxation: CatRelaxation | undefined;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 function createRat(color: string) {
@@ -134,13 +150,30 @@ function setPositionTarget(mesh: THREE.Group, x: number, y: number, z: number) {
   }
 }
 const cameraTarget = new THREE.Vector3();
+let catHeight = 0;
+let sleepJump = 1;
+let wasSleeping = false;
 let lastFrame = 0;
 renderer.setAnimationLoop((time) => {
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
   lastFrame = time;
   const smoothing = 1 - Math.exp(-12 * dt);
   const catTarget = positionTargets.get(cat);
-  if (catTarget) cat.position.lerp(catTarget, smoothing);
+  const resting = catRelaxation?.phase === "rest";
+  const sleeping = resting && catRelaxation?.activity === "sleep";
+  if (sleeping !== wasSleeping) { sleepJump = 0; wasSleeping = sleeping; }
+  sleepJump = Math.min(1, sleepJump + dt / .6);
+  if (catTarget) {
+    cat.position.x += (catTarget.x - cat.position.x) * smoothing;
+    cat.position.z += (catTarget.z - cat.position.z) * smoothing;
+    catHeight += (catTarget.y - catHeight) * smoothing;
+    cat.position.y = catHeight + Math.sin(Math.PI * sleepJump) * .5;
+  }
+  sleepSign.visible = sleeping && sleepJump === 1;
+  const height = sleeping ? .65 : 1;
+  cat.scale.y += (height - cat.scale.y) * smoothing;
+  const tilt = resting && catRelaxation?.activity === "drink" ? .15 + Math.sin(time / 180) * .05 : 0;
+  cat.rotation.x += (tilt - cat.rotation.x) * smoothing;
   for (const [id, mesh] of meshes) {
     const target = positionTargets.get(mesh);
     if (target && !cagedMovement.has(id)) mesh.position.lerp(target, smoothing);
@@ -152,7 +185,7 @@ renderer.setAnimationLoop((time) => {
     mesh.position.set(CAGE.x + movement.x, .2, CAGE.z + movement.z);
     mesh.rotation.y = movement.angle;
   }
-  const follow = started && ownRat ? ownRat.position : scene.position;
+  const follow = followCat ? cat.position : started && ownRat ? ownRat.position : scene.position;
   cameraTarget.lerp(new THREE.Vector3(follow.x, 0, follow.z), 1 - Math.exp(-5 * dt));
   const distance = zoomLevels[Number(zoom.value) - 1];
   camera.position.set(cameraTarget.x, 20 * distance, cameraTarget.z + 18 * distance);
@@ -165,6 +198,7 @@ renderer.setAnimationLoop((time) => {
 let pointerTarget: THREE.Vector3 | undefined;
 let pointerScreen: { clientX: number; clientY: number } | undefined;
 let ownRat: THREE.Group | undefined;
+let followCat = false;
 let spawn: ((x: number, z: number) => void) | undefined;
 let started = false;
 let sendMoveWith = (_x: number, _z: number) => {};
@@ -277,6 +311,7 @@ async function connect() {
       activePointer = undefined;
       pointerTarget = undefined;
       ownRat = undefined;
+      followCat = false;
       score.hidden = true;
       started = false;
       spawn = spawnPlayer;
@@ -343,9 +378,14 @@ async function connect() {
       } else showResult();
     });
     room.onMessage("world", ({ rats, cat: catState }: World) => {
+      catRelaxation = catState.relax;
+      const resting = catRelaxation?.phase === "rest";
+      const sleeping = resting && catRelaxation?.activity === "sleep";
+      const bed = CAT_ITEMS.find((item) => item.type === "cat-bed")!;
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
-      if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
-      setPositionTarget(cat, catState.x, 0, catState.z);
+      if (resting && catRelaxation?.activity !== "walk") cat.rotation.y = Math.PI;
+      else if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
+      setPositionTarget(cat, sleeping ? bed.x : catState.x, sleeping ? .8 : 0, sleeping ? bed.z : catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
@@ -366,12 +406,13 @@ async function connect() {
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
           const p = rat.jumpProgress ?? 0;
-        updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
+        updateEscapeLabel(mesh, undefined);
           const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
           setPositionTarget(mesh, rat.x, height, rat.z);
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
+          followCat = rat.state === "caged";
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;

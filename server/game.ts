@@ -1,9 +1,11 @@
 import { CAGE, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import { moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
+import type { CatRelaxation } from "../shared/cat-activity";
+import { relaxCat } from "./cat-relax";
 export { CAGE } from "../shared/level";
 
 export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStartX?: number };
-export type Cat = { x: number; z: number; carrying: string | null; speed: number };
+export type Cat = { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
@@ -56,19 +58,20 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   const target = carried ? cageTarget : [...rats.values()]
     .filter((rat) => rat.state === "free")
     .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
-  const destination = nearestOpenPoint(target ?? { x: 5, z: 4 }, OBSTACLES, CAT_RADIUS);
+  if (!target) { relaxCat(cat, dt); return; }
+  delete cat.relax;
+  const destination = nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
   if (!destination) return;
   const waypoint = nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS);
   if (!waypoint) return;
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
-  if (target) cat.speed += .15 * dt;
-  const step = Math.min(distance, (target ? cat.speed : CAT_START_SPEED) * dt);
+  cat.speed += .15 * dt;
+  const step = Math.min(distance, cat.speed * dt);
   if (distance > 0) {
     const next = moveWithCollisions(cat, x / distance * step, z / distance * step, OBSTACLES, CAT_RADIUS);
     cat.x = next.x; cat.z = next.z;
   }
-  if (!target) return;
   const targetDistance = Math.hypot(target.x - cat.x, target.z - cat.z);
   if (!carried && targetDistance <= .75 && nextWaypoint(cat, target, OBSTACLES, 0) === target) {
     carried = target as Rat;

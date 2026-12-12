@@ -27,6 +27,6 @@ Open the Vite network address printed in the terminal on each device on the same
 - [x] Add cage escape puzzles: solve three questions to escape; each wrong answer adds one, up to ten. Then choose when to jump from the cage.
 - [x] Add player scores that increase while free and decrease while caged, never below zero.
 - [x] Restore a disconnected player's position and progress if they return within two minutes; otherwise start them fresh.
-- [ ] Add relaxing activities for the cat when all rats are caged; it currently walks away and waits.
+- [x] Add short relaxing activities for the cat when no rats are free: drink milk, sleep, warm by the fire, or wander. Resume chasing when a rat escapes.
 - [ ] Improve the room and placeholder characters with a cartoon style and animations.
 - [ ] Playtest and adjust movement, scoring, puzzle difficulty, and the player cap.

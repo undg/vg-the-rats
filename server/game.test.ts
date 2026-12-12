@@ -38,10 +38,9 @@ test("cat catches a rat and carries it to the cage", () => {
   assert.deepEqual([rat.x, rat.z], [CAGE.x, CAGE.z]);
   assert.equal(cat.carrying, null);
   assert.equal(cat.speed, CAT_START_SPEED);
-  const restingPosition = [cat.x, cat.z];
   updateGame(rats, cat, .1);
   assert.equal(cat.speed, CAT_START_SPEED);
-  assert.deepEqual([cat.x, cat.z], restingPosition);
+  assert.ok(cat.relax);
 });
 
 test("cat delivers a rat without entering the cage", () => {
