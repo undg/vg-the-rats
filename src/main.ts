@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
+import { createRatTail, dragRatTail, RAT_TAIL_SEGMENTS } from "./rat-tail";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
@@ -331,6 +332,9 @@ let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 const ratEyes = new WeakMap<THREE.Group, THREE.Mesh[]>();
+const ratTails = new WeakMap<THREE.Group, { segments: THREE.Mesh[]; points: ReturnType<typeof createRatTail>; height: number }>();
+const tailUp = new THREE.Vector3(0, 1, 0);
+const tailRoot = new THREE.Vector3(), tailStart = new THREE.Vector3(), tailEnd = new THREE.Vector3();
 function createRat(color: string) {
   const group = new THREE.Group();
   const material = new THREE.MeshStandardMaterial({ color });
@@ -344,12 +348,26 @@ function createRat(color: string) {
     oval(group, material, [x * .29, .67, .25], [.22, .24, .12]);
     oval(group, pink, [x * .29, .68, .35], [.14, .16, .04]);
     eyes.push(oval(group, color === "#000000" ? cream : dark, [x * .17, .48, .65], [.055, .065, .045]));
-    for (const z of [-.4, .35]) oval(group, pink, [x * .3, .1, z], [.12, .08, .16]);
+    oval(group, eyeHighlight, [x * .17 - .015, .505, .69], [.018, .022, .012]);
+    for (const z of [-.4, .35]) {
+      oval(group, pink, [x * .3, .1, z], [.12, .08, .16]);
+      for (const toe of [-1, 0, 1]) oval(group, cream, [x * .3 + toe * .04, .09, z + .14], [.018, .025, .035]);
+    }
+    for (const y of [.32, .39, .46]) {
+      const whisker = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .35, 4), cream);
+      whisker.position.set(x * .32, y, .64);
+      whisker.rotation.z = x * (Math.PI / 2 + (y - .39) * 3);
+      group.add(whisker);
+    }
   }
-  const tail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, .25, -.6), new THREE.Vector3(.05, .2, -.95), new THREE.Vector3(.3, .18, -1.25), new THREE.Vector3(.5, .2, -1.22),
-  ]), 12, .045, 6, false), pink);
-  group.add(tail);
+  const segments: THREE.Mesh[] = [];
+  for (let index = 0; index < RAT_TAIL_SEGMENTS; index++) {
+    const radius = (step: number) => .045 * (1 - step / RAT_TAIL_SEGMENTS) + .008;
+    const segment = new THREE.Mesh(new THREE.CylinderGeometry(radius(index + 1), radius(index), 1, 8), pink);
+    group.add(segment);
+    segments.push(segment);
+  }
+  ratTails.set(group, { segments, points: createRatTail({ x: 0, z: -.6 }, 0), height: 0 });
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -439,6 +457,30 @@ renderer.setAnimationLoop((time) => {
     if (!gamePaused) moveCagedRat(movement, dt);
     mesh.position.set(cagePosition.x + movement.x, .2, cagePosition.z + movement.z);
     mesh.rotation.y = movement.angle;
+  }
+  for (const mesh of meshes.values()) {
+    const tail = ratTails.get(mesh)!;
+    mesh.updateWorldMatrix(true, false);
+    tailRoot.set(0, .2, -.6).applyMatrix4(mesh.matrixWorld);
+    const previousRoot = tail.points[0];
+    if (Math.hypot(tailRoot.x - previousRoot.x, tailRoot.z - previousRoot.z) > 3 || Math.abs(mesh.position.y - tail.height) > .5) {
+      tail.points = createRatTail(tailRoot, mesh.rotation.y);
+    } else {
+      dragRatTail(tail.points, tailRoot);
+    }
+    tail.height = mesh.position.y;
+    for (const [index, segment] of tail.segments.entries()) {
+      const start = tail.points[index], end = tail.points[index + 1];
+      const height = (step: number) => mesh.position.y + .045 + .155 * Math.exp(-step);
+      tailStart.set(start.x, height(index), start.z);
+      tailEnd.set(end.x, height(index + 1), end.z);
+      mesh.worldToLocal(tailStart);
+      mesh.worldToLocal(tailEnd);
+      segment.position.copy(tailStart).add(tailEnd).multiplyScalar(.5);
+      tailEnd.sub(tailStart);
+      segment.scale.y = tailEnd.length();
+      if (segment.scale.y > 0) segment.quaternion.setFromUnitVectors(tailUp, tailEnd.normalize());
+    }
   }
   const follow = followCat ? cat.position : started && ownRat ? ownRat.position : scene.position;
   cameraTarget.lerp(new THREE.Vector3(follow.x, 0, follow.z), 1 - Math.exp(-5 * dt));
@@ -708,7 +750,7 @@ async function connect() {
       setPositionTarget(cat, catState.x + Math.sin(catHolder.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(catHolder.rotation.y) * heldOffset);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratTails.get(mesh)?.segments.forEach((segment) => segment.geometry.dispose()); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.color); meshes.set(rat.id, mesh); scene.add(mesh); }
