@@ -6,7 +6,7 @@ import type { CatRelaxation } from "../shared/cat-activity";
 import { isBlocked } from "../shared/collision";
 import { createCage } from "./cage";
 import { createCatItems } from "./cat-items";
-import { savedZoomLevel, zoomLevels } from "./camera-zoom";
+import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import "./style.css";
@@ -56,6 +56,10 @@ zoom.addEventListener("change", () => localStorage.setItem("camera-zoom", zoom.v
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x92c8d1);
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+function setZoomLevel(level: number) {
+  zoom.value = String(clampZoomLevel(level));
+  localStorage.setItem("camera-zoom", zoom.value);
+}
 camera.position.set(0, 20, 18);
 camera.lookAt(0, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -218,7 +222,7 @@ function sendMove() {
   }
   sendMoveWith(x, z);
 }
-window.addEventListener("blur", () => { activePointer = undefined; pointerTarget = undefined; sendMove(); });
+window.addEventListener("blur", () => { activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; touches.clear(); pinch = undefined; pinching = false; sendMove(); });
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let activePointer: number | undefined;
@@ -226,6 +230,18 @@ function pointOnFloor(event: { clientX: number; clientY: number }) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
+const touches = new Map<number, { x: number; y: number }>();
+let pinching = false;
+let pinch: { distance: number; level: number } | undefined;
+function touchDistance() {
+  const [a, b] = touches.values();
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+renderer.domElement.addEventListener("wheel", (event) => {
+  if (!event.deltaY) return;
+  event.preventDefault();
+  setZoomLevel(Number(zoom.value) + Math.sign(event.deltaY));
+}, { passive: false });
   ground.constant = ownRatState === "roof" ? -2 : 0;
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
@@ -239,6 +255,20 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   if (!started) {
     const point = pointOnFloor(event);
     if (!spawn || !point || Math.abs(point.x) > RAT_LIMIT_X || Math.abs(point.z) > RAT_LIMIT_Z || isBlocked(point, OBSTACLES, RAT_RADIUS)) return;
+  if (event.pointerType === "touch") {
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    renderer.domElement.setPointerCapture(event.pointerId);
+    if (touches.size >= 2) {
+      pinching = true;
+      if (touches.size === 2) pinch = { distance: touchDistance(), level: Number(zoom.value) };
+      activePointer = undefined;
+      pointerTarget = undefined;
+      pointerScreen = undefined;
+      sendMove();
+      return;
+    }
+    if (pinching) return;
+  }
     spawn(point.x, point.z);
     started = true;
   }
@@ -246,7 +276,16 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   renderer.domElement.setPointerCapture(event.pointerId);
   steer(event);
 });
-renderer.domElement.addEventListener("pointermove", (event) => { if (event.pointerId === activePointer) steer(event); });
+renderer.domElement.addEventListener("pointermove", (event) => {
+  if (touches.has(event.pointerId)) {
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinching) {
+      if (pinch && touches.size === 2) setZoomLevel(pinchZoomLevel(pinch.level, pinch.distance, touchDistance()));
+      return;
+    }
+  }
+  if (event.pointerId === activePointer) steer(event);
+});
 function stopPointer(event: PointerEvent) {
   if (event.pointerId !== activePointer) return;
   activePointer = undefined;
@@ -254,9 +293,15 @@ function stopPointer(event: PointerEvent) {
   sendMove();
 }
 renderer.domElement.addEventListener("pointerup", stopPointer);
+  if (touches.delete(event.pointerId) && pinching) {
+    pinch = touches.size === 2 ? { distance: touchDistance(), level: Number(zoom.value) } : undefined;
+    if (touches.size === 0) pinching = false;
+    return;
+  }
 renderer.domElement.addEventListener("pointercancel", stopPointer);
 renderer.domElement.addEventListener("lostpointercapture", stopPointer);
 
+  pointerScreen = undefined;
 async function connect() {
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
