@@ -17,6 +17,15 @@ test("wall segments stand on the floor with trim inside their declared footprint
   }
 });
 
+test("plaster does not overlap the trim at the top or ends of a wall", () => {
+  const wall = createInteriorWallSegment();
+  const [body, bottomTrim, topTrim] = wall.children.map((child) => new Box3().setFromObject(child));
+  assert.ok(Math.abs(body.min.y - bottomTrim.max.y) < 1e-6);
+  assert.ok(Math.abs(body.max.y - topTrim.min.y) < 1e-6);
+  assert.ok(body.max.y < topTrim.max.y);
+  assert.ok(body.min.y > bottomTrim.min.y);
+});
+
 test("independent segments can join end to end or rotate into another direction", () => {
   const first = createInteriorWallSegment();
   const second = createInteriorWallSegment();
