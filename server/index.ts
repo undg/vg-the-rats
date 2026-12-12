@@ -8,5 +8,6 @@ const transport = new WebSocketTransport();
 transport.getExpressApp().use("/api/levels", levelApi(levels, levelEdits));
 const server = new Server({ transport });
 server.define("game", GameRoom).filterBy(["level"]);
-server.listen(2567, "0.0.0.0");
-console.log("Game server listening on port 2567");
+const port = Number(process.env.GAME_SERVER_PORT ?? 2567);
+server.listen(port, "0.0.0.0");
+console.log(`Game server listening on port ${port}`);

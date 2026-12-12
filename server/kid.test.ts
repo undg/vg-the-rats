@@ -93,6 +93,57 @@ test("when the child stops a cat carrying a rat, the rat is released instead of 
   assert.equal(rat.state, "free");
 });
 
+test("two children spawn apart", () => {
+  const level = openLevel();
+  const boy = createKid(level);
+  const girl = createKid(level, boy);
+  assert.ok(Math.hypot(girl.x - boy.x, girl.z - boy.z) > 2);
+});
+
+test("a second child cannot take a cat held by the first child", () => {
+  const level = openLevel();
+  const boy = { ...createKid(level), x: -10, z: 10 };
+  const girl = { ...createKid(level), x: -10, z: 10 };
+  const cat: Cat = { x: -11.8, z: 10, speed: CAT_START_SPEED, carrying: null };
+  const rats = new Map<string, Rat>();
+  const previous = contactPositions(rats, cat);
+  cat.x = -11.35;
+  updateKid(boy, rats, cat, previous, .05, level);
+  updateKid(girl, rats, cat, previous, .05, level);
+  assert.ok(boy.playRemaining > 0);
+  assert.equal(girl.playRemaining, 0);
+  assert.equal(cat.heldByKid, true);
+});
+
+test("releasing the cat prevents the other child immediately picking it up", () => {
+  const level = openLevel();
+  const boy = { ...createKid(level), x: -10, z: 10, playRemaining: .05 };
+  const girl = { ...createKid(level), x: -10, z: 10 };
+  const cat: Cat = { x: -10, z: 10, speed: CAT_START_SPEED, carrying: null, heldByKid: true };
+  const rats = new Map<string, Rat>();
+  const previous = { cat: { x: -11.8, z: 10 }, rats: new Map<string, { x: number; z: number }>() };
+  updateKid(boy, rats, cat, previous, .05, level, [], [girl]);
+  updateKid(girl, rats, cat, previous, .05, level, [], [boy]);
+  assert.equal(cat.heldByKid, false);
+  assert.equal(girl.playRemaining, 0);
+  assert.ok(boy.cooldown > 0 && girl.cooldown > 0);
+});
+
+test("two children cannot carry the same rat", () => {
+  const level = openLevel();
+  const boy = { ...createKid(level), x: -10, z: 10 };
+  const girl = { ...createKid(level), x: -10, z: 10 };
+  const rat = ratAt(-11.5, 10);
+  const rats = new Map([[rat.id, rat]]);
+  const cat: Cat = { x: 20, z: -15, speed: CAT_START_SPEED, carrying: null };
+  const previous = contactPositions(rats, cat);
+  rat.x = -11.2;
+  updateKid(boy, rats, cat, previous, .05, level);
+  updateKid(girl, rats, cat, previous, .05, level);
+  assert.equal(boy.carrying, rat.id);
+  assert.equal(girl.carrying, null);
+});
+
 test("a disconnected rat is released safely from the child", () => {
   const kid = { ...createKid(openLevel()), x: -10, z: 10, carrying: "rat" };
   const rat = ratAt(-10, 10);

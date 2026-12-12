@@ -3,7 +3,7 @@ import { isBlocked, moveWithCollisions, nextWaypoint, type Point } from "../shar
 import { placeRatOnRoof, releaseCarriedRat, type Cat, type Rat } from "./game";
 import type { LevelRuntime } from "./level-runtime";
 
-const KID_SPEED = 3;
+const KID_SPEED = 2.6;
 const RAT_CONTACT_RADIUS = 1.3;
 const CAT_CONTACT_RADIUS = 1.45;
 const PLAY_SECONDS = 8;
@@ -11,17 +11,17 @@ const PLAY_COOLDOWN = 3;
 export type Kid = { x: number; z: number; destination?: Point; carrying: string | null; playRemaining: number; cooldown: number };
 export type ContactPositions = { cat: Point; rats: Map<string, Point> };
 
-export function createKid(level: LevelRuntime): Kid {
+export function createKid(level: LevelRuntime, sibling?: Kid): Kid {
   const { cage, obstacles } = level;
   const candidates = [
     { x: cage.x - 4, z: cage.z }, { x: cage.x + 4, z: cage.z },
     { x: cage.x, z: cage.z - 4 }, { x: cage.x, z: cage.z + 4 },
     { x: -18, z: 14 }, { x: 18, z: -14 }, { x: -18, z: -14 }, { x: 18, z: 14 },
   ];
-  let point = candidates.find((p) => inside(p) && !isBlocked(p, obstacles, CAT_RADIUS));
+  let point = candidates.find((p) => inside(p) && !isBlocked(p, obstacles, CAT_RADIUS) && (!sibling || Math.hypot(p.x - sibling.x, p.z - sibling.z) > CAT_RADIUS * 2));
   for (let x = CAT_BOUNDS.minX; !point && x <= CAT_BOUNDS.maxX; x += 1) {
     for (let z = CAT_BOUNDS.minZ; z <= CAT_BOUNDS.maxZ; z += 1) {
-      if (!isBlocked({ x, z }, obstacles, CAT_RADIUS)) { point = { x, z }; break; }
+      if (!isBlocked({ x, z }, obstacles, CAT_RADIUS) && (!sibling || Math.hypot(x - sibling.x, z - sibling.z) > CAT_RADIUS * 2)) { point = { x, z }; break; }
     }
   }
   return { ...(point ?? { x: 0, z: 0 }), carrying: null, playRemaining: 0, cooldown: 0 };
@@ -67,16 +67,22 @@ export function releaseKidRat(kid: Kid, rat: Rat) {
 }
 
 /** Advance the child after the animals, including contacts caused by their movement. */
-export function updateKid(kid: Kid, rats: Map<string, Rat>, cat: Cat, previous: ContactPositions, dt: number, level: LevelRuntime, otherRats: Iterable<Rat> = []) {
+export function updateKid(kid: Kid, rats: Map<string, Rat>, cat: Cat, previous: ContactPositions, dt: number, level: LevelRuntime, otherRats: Iterable<Rat> = [], siblings: Iterable<Kid> = []) {
   kid.cooldown = Math.max(0, kid.cooldown - dt);
   const playing = kid.playRemaining > 0;
   if (playing) {
     kid.playRemaining = Math.max(0, kid.playRemaining - dt);
-    if (kid.playRemaining === 0) { cat.heldByKid = false; kid.cooldown = PLAY_COOLDOWN; kid.destination = undefined; return; }
+    if (kid.playRemaining === 0) {
+      cat.heldByKid = false;
+      kid.cooldown = PLAY_COOLDOWN;
+      for (const sibling of siblings) sibling.cooldown = PLAY_COOLDOWN;
+      kid.destination = undefined;
+      return;
+    }
   }
   const carried = kid.carrying ? rats.get(kid.carrying) : undefined;
   if (kid.carrying && !carried) kid.carrying = null;
-  if (!playing && !carried && kid.cooldown === 0 && !cat.surface && cat.jumpProgress === undefined && ranInto(previous.cat, cat, kid, CAT_CONTACT_RADIUS, level)) {
+  if (!playing && !carried && !cat.heldByKid && kid.cooldown === 0 && !cat.surface && cat.jumpProgress === undefined && ranInto(previous.cat, cat, kid, CAT_CONTACT_RADIUS, level)) {
     if (cat.carrying) {
       const rat = rats.get(cat.carrying);
       if (rat) { releaseCarriedRat(rat, cat); rat.dx = rat.dz = rat.vx = rat.vz = 0; }

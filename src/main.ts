@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
@@ -13,8 +14,9 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
-type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: { x: number; z: number; carrying: string | null; playing: boolean } };
+type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type ChildState = { x: number; z: number; carrying: string | null; playing: boolean };
+type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
@@ -151,20 +153,59 @@ function oval(group: THREE.Group, material: THREE.Material, position: [number, n
 const cat = new THREE.Group();
 const catMaterial = new THREE.MeshStandardMaterial({ color: 0xe49a4b });
 oval(cat, catMaterial, [0, .65, -.15], [.75, .6, .95]);
-oval(cat, catMaterial, [0, .9, .65], [.65, .57, .55]);
-oval(cat, cream, [0, .68, 1.12], [.36, .24, .17]);
-oval(cat, pink, [0, .82, 1.25], [.1, .07, .07]);
+const catHead = new THREE.Group();
+cat.add(catHead);
+oval(catHead, catMaterial, [0, .9, .65], [.65, .57, .55]);
+const tabby = new THREE.MeshStandardMaterial({ color: 0xa65b2c });
+const eyeGreen = new THREE.MeshStandardMaterial({ color: 0x91b953 });
+const eyeHighlight = new THREE.MeshStandardMaterial({ color: 0xffffff });
+oval(cat, cream, [0, .65, .65], [.43, .4, .38]);
+for (const side of [-1, 1]) {
+  oval(catHead, cream, [side * .19, .76, 1.12], [.25, .22, .19]);
+}
+const nose = new THREE.Mesh(new THREE.ConeGeometry(.11, .13, 3), pink);
+nose.position.set(0, .86, 1.32);
+nose.rotation.z = Math.PI;
+catHead.add(nose);
+const catLegs: THREE.Group[] = [];
 for (const x of [-1, 1]) {
   const ear = new THREE.Mesh(new THREE.ConeGeometry(.27, .55, 4), catMaterial);
-  ear.position.set(x * .43, 1.48, .55); ear.rotation.y = Math.PI / 4; cat.add(ear);
-  oval(cat, pink, [x * .43, 1.42, .72], [.12, .17, .05]);
-  oval(cat, dark, [x * .26, 1.02, 1.11], [.08, .11, .06]);
-  for (const z of [-.65, .5]) oval(cat, catMaterial, [x * .55, .25, z], [.23, .25, .3]);
+  ear.position.set(x * .43, 1.48, .55); ear.rotation.y = Math.PI / 4; catHead.add(ear);
+  oval(catHead, pink, [x * .43, 1.42, .72], [.12, .17, .05]);
+  oval(catHead, eyeGreen, [x * .29, 1.06, 1.09], [.15, .17, .085]);
+  oval(catHead, dark, [x * .29, 1.06, 1.16], [.035, .13, .025]);
+  oval(catHead, eyeHighlight, [x * .29 - .035, 1.12, 1.18], [.035, .035, .018]);
+  for (const z of [-.65, .5]) {
+    const leg = new THREE.Group();
+    leg.position.set(x * .5, .65, z);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(.15, .28, 4, 8), catMaterial);
+    shin.position.y = -.23;
+    leg.add(shin);
+    oval(leg, cream, [0, -.54, .07], [.17, .11, .22]);
+    for (const toe of [-1, 1]) oval(leg, tabby, [toe * .05, -.55, .27], [.012, .04, .015]);
+    cat.add(leg);
+    catLegs.push(leg);
+  }
+  for (const y of [.72, .83, .94]) {
+    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(.009, .009, .48, 4), cream);
+    whisker.position.set(x * .58, y, 1.17);
+    whisker.rotation.z = x * (Math.PI / 2 + (y - .83) * 2);
+    catHead.add(whisker);
+  }
 }
+catHead.position.set(0, .9, .65);
+for (const part of catHead.children) part.position.sub(catHead.position);
+let headLookTime = 0;
+let nextHeadLook = 3;
+let headLookDirection = 1;
 const catTail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
   new THREE.Vector3(0, .65, -.95), new THREE.Vector3(.2, .75, -1.4), new THREE.Vector3(.55, 1.1, -1.6), new THREE.Vector3(.5, 1.4, -1.45),
 ]), 16, .13, 8, false), catMaterial);
-cat.add(catTail);
+const tailPivot = new THREE.Group();
+tailPivot.position.set(0, .65, -.95);
+catTail.position.set(0, -.65, .95);
+tailPivot.add(catTail);
+cat.add(tailPivot);
 const sleepCanvas = document.createElement("canvas");
 sleepCanvas.width = 128; sleepCanvas.height = 96;
 const sleepContext = sleepCanvas.getContext("2d")!;
@@ -189,23 +230,103 @@ const meowSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.Canv
 meowSign.position.set(0, 3, 0); meowSign.scale.set(2.8, 1.05, 1); meowSign.visible = false;
 cat.add(meowSign);
 scene.add(cat);
-const kid = new THREE.Group();
-const skin = new THREE.MeshStandardMaterial({ color: 0xe8b493 });
-const shirt = new THREE.MeshStandardMaterial({ color: 0x5893cc });
-const trousers = new THREE.MeshStandardMaterial({ color: 0x4c5d80 });
-const hair = new THREE.MeshStandardMaterial({ color: 0x644531 });
-oval(kid, shirt, [0, 1.55, 0], [.55, .75, .35]);
-oval(kid, skin, [0, 2.55, 0], [.48, .53, .43]);
-oval(kid, hair, [0, 2.95, -.06], [.48, .2, .42]);
-const kidLegs: THREE.Mesh[] = [], kidArms: THREE.Mesh[] = [];
-for (const x of [-1, 1]) {
-  kidLegs.push(oval(kid, trousers, [x * .27, .45, 0], [.22, .48, .24]));
-  kidArms.push(oval(kid, skin, [x * .65, 1.55, 0], [.18, .55, .18]));
-  oval(kid, dark, [x * .17, 2.58, .39], [.055, .07, .04]);
+function createChild(isGirl: boolean) {
+  const kid = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b493 });
+  const shirt = new THREE.MeshStandardMaterial({ color: isGirl ? 0x9b73bb : 0x5893cc });
+  const trousers = new THREE.MeshStandardMaterial({ color: 0x4c5d80 });
+  const hair = new THREE.MeshStandardMaterial({ color: isGirl ? 0xe8c568 : 0x644531 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0xb74f3e });
+  const sole = new THREE.MeshStandardMaterial({ color: 0xf3e9d5 });
+  const shirtTrim = new THREE.MeshStandardMaterial({ color: isGirl ? 0x684d87 : 0x386798 });
+  oval(kid, shirt, [0, 1.55, 0], [.55, .7, .35]);
+  if (isGirl) {
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(.43, .76, .75, 24), shirt);
+    skirt.position.y = 1.07;
+    skirt.scale.z = .8;
+    kid.add(skirt);
+    const hem = new THREE.Mesh(new THREE.CylinderGeometry(.74, .76, .065, 24), sole);
+    hem.position.y = .72;
+    hem.scale.z = .8;
+    kid.add(hem);
+    oval(kid, sole, [0, 1.45, 0], [.46, .055, .34]);
+    for (const side of [-1, 1]) {
+      const ribbon = oval(kid, sole, [side * .1, 1.46, .35], [.12, .075, .045]);
+      ribbon.rotation.z = side * .3;
+    }
+    oval(kid, shirtTrim, [0, 1.46, .39], [.055, .055, .035]);
+  } else {
+    oval(kid, shirtTrim, [0, 1.05, 0], [.51, .09, .34]);
+  }
+  oval(kid, skin, [0, 2.12, 0], [.19, .24, .19]);
+  oval(kid, shirtTrim, [0, 2.08, .02], [.25, .07, .23]);
+  oval(kid, skin, [0, 2.55, 0], [.48, .53, .43]);
+  oval(kid, hair, [0, 2.84, -.15], [.49, .33, .36]);
+  for (const [x, y, z] of [[-.28, 2.96, .2], [-.04, 3.03, .22], [.2, 3, .18]]) {
+    const fringe = oval(kid, hair, [x, y, z], [.23, .2, .22]);
+    fringe.rotation.z = -.3;
+  }
+  oval(kid, skin, [0, 2.49, .43], [.09, .11, .11]);
+  const smile = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.13, 2.32, .36), new THREE.Vector3(0, 2.29, .4), new THREE.Vector3(.13, 2.32, .36),
+  ]), 12, .015, 4, false), dark);
+  kid.add(smile);
+  oval(kid, sole, [-.22, 1.68, .33], [.1, .13, .025]);
+  const kidLegs: THREE.Group[] = [], kidKnees: THREE.Group[] = [], kidFeet: THREE.Group[] = [], kidArms: THREE.Group[] = [];
+  for (const x of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(x * .2, 1.03, 0);
+    const legMaterial = isGirl ? sole : trousers;
+    oval(leg, legMaterial, [0, -.21, 0], [isGirl ? .13 : .18, .26, isGirl ? .14 : .2]);
+    const knee = new THREE.Group();
+    knee.position.y = -.42;
+    oval(knee, legMaterial, [0, -.17, 0], [isGirl ? .12 : .16, .25, isGirl ? .13 : .18]);
+    const foot = new THREE.Group();
+    foot.position.y = -.43;
+    oval(foot, shoe, [0, 0, .08], [.17, .15, .27]);
+    oval(foot, sole, [0, -.11, .08], [.18, .045, .28]);
+    for (const z of [.1, .18]) oval(foot, sole, [0, .12, z], [.1, .018, .025]);
+    knee.add(foot);
+    kidFeet.push(foot);
+    leg.add(knee);
+    kidKnees.push(knee);
+    kid.add(leg);
+    kidLegs.push(leg);
+    const arm = new THREE.Group();
+    arm.position.set(x * .57, 1.94, 0);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.115, .12, 6, 12), shirt);
+    sleeve.position.set(x * .04, -.14, 0);
+    arm.add(sleeve);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(.085, .29, 4, 8), skin);
+    forearm.position.set(x * .06, -.45, 0);
+    arm.add(forearm);
+    oval(arm, skin, [x * .06, -.7, .015], [.12, .14, .1]);
+    oval(arm, skin, [x * -.025, -.66, .07], [.05, .08, .06]);
+    kid.add(arm);
+    kidArms.push(arm);
+    oval(kid, skin, [x * .46, 2.53, 0], [.13, .18, .12]);
+    oval(kid, pink, [x * .52, 2.53, .07], [.05, .1, .035]);
+    oval(kid, pink, [x * .3, 2.4, .34], [.09, .055, .035]);
+    oval(kid, sole, [x * .17, 2.6, .39], [.1, .12, .045]);
+    oval(kid, dark, [x * .17, 2.59, .43], [.055, .075, .025]);
+    oval(kid, eyeHighlight, [x * .17 - .018, 2.62, .45], [.02, .025, .012]);
+    const brow = oval(kid, hair, [x * .17, 2.77, .36], [.11, .025, .035]);
+    brow.rotation.z = x * -.12;
+  }
+  if (isGirl) {
+    oval(kid, hair, [0, 2.3, -.32], [.48, .67, .24]);
+    for (const side of [-1, 1]) {
+      const lock = oval(kid, hair, [side * .42, 2.36, -.04], [.15, .59, .2]);
+      lock.rotation.z = side * -.08;
+    }
+  }
+  kid.visible = false;
+  scene.add(kid);
+  return { mesh: kid, legs: kidLegs, knees: kidKnees, feet: kidFeet, arms: kidArms, playing: false, carrying: false, heading: 0, stride: 0, walkWeight: 0 };
 }
-kid.visible = false;
-scene.add(kid);
-let kidPlaying = false, kidCarrying = false;
+const boy = createChild(false);
+const girl = createChild(true);
+const kid = boy.mesh;
 let catRelaxation: CatRelaxation | undefined;
 let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
@@ -250,22 +371,59 @@ renderer.setAnimationLoop((time) => {
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
   lastFrame = time;
   const smoothing = 1 - Math.exp(-12 * dt);
-  const kidTarget = positionTargets.get(kid);
-  const kidWalking = kidTarget && kid.position.distanceTo(kidTarget) > .03 && !gamePaused;
-  if (kidTarget) kid.position.lerp(kidTarget, smoothing);
-  for (let index = 0; index < 2; index++) {
-    const swing = kidWalking ? Math.sin(time / 180) * .45 * (index ? 1 : -1) : 0;
-    kidLegs[index].rotation.x = swing;
-    kidArms[index].rotation.x = kidPlaying || kidCarrying ? -1 : -swing;
+  for (const child of [boy, girl]) {
+    const target = positionTargets.get(child.mesh);
+    const oldX = child.mesh.position.x, oldZ = child.mesh.position.z;
+    if (target) child.mesh.position.lerp(target, smoothing);
+    const distance = Math.hypot(child.mesh.position.x - oldX, child.mesh.position.z - oldZ);
+    const speed = dt > 0 && !gamePaused ? distance / dt : 0;
+    const ease = 1 - Math.exp(-8 * dt);
+    child.walkWeight += (Math.min(speed / 2.6, 1) - child.walkWeight) * ease;
+    child.stride += gamePaused ? 0 : distance * 2 * Math.PI / CHILD_STRIDE_LENGTH;
+    const turn = Math.atan2(Math.sin(child.heading - child.mesh.rotation.y), Math.cos(child.heading - child.mesh.rotation.y));
+    child.mesh.rotation.y += turn * ease;
+    if (!gamePaused) {
+      child.mesh.position.y = -.15 * child.walkWeight;
+      for (let index = 0; index < 2; index++) {
+        const swing = Math.sin(child.stride) * .35 * child.walkWeight * (index ? 1 : -1);
+        const pose = childLegPose(child.stride + index * Math.PI, child.walkWeight);
+        child.legs[index].rotation.x = pose.hip;
+        child.knees[index].rotation.x = pose.knee;
+        child.feet[index].rotation.x = pose.ankle;
+        const armPose = child.playing || child.carrying ? -1 : -swing * .65;
+        child.arms[index].rotation.x += (armPose - child.arms[index].rotation.x) * ease;
+      }
+    }
   }
   const catTarget = positionTargets.get(cat);
   const resting = catRelaxation?.phase === "rest";
   const sleeping = resting && catRelaxation?.activity === "sleep" && !catAirborne;
+  const catWalking = catTarget && Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) > .03 && !gamePaused && !catAirborne && !resting;
+  for (const [index, leg] of catLegs.entries()) {
+    const stride = catWalking ? Math.sin(time / 120 + (index === 0 || index === 3 ? 0 : Math.PI)) * .45 : 0;
+    leg.rotation.x += (stride - leg.rotation.x) * smoothing;
+  }
+  if (!gamePaused) {
+    tailPivot.rotation.y = Math.sin(time / 350) * (catWalking ? .65 : .4);
+    tailPivot.rotation.z = Math.sin(time / 500) * (catWalking ? .3 : .18);
+  }
   if (catTarget) {
     cat.position.x += (catTarget.x - cat.position.x) * smoothing;
     cat.position.z += (catTarget.z - cat.position.z) * smoothing;
     catHeight += (catTarget.y - catHeight) * smoothing;
     cat.position.y = catHeight;
+  }
+  if (!gamePaused) {
+    headLookTime += dt;
+    if (headLookTime >= nextHeadLook + 2) {
+      headLookTime = 0;
+      nextHeadLook = 3 + Math.random() * 5;
+      headLookDirection = Math.random() < .5 ? -1 : 1;
+    }
+    const glance = Math.max(0, Math.min(1, (headLookTime - nextHeadLook) / 2));
+    const look = !resting && !catAirborne ? Math.sin(glance * Math.PI) : 0;
+    catHead.rotation.y += (look * headLookDirection * .45 - catHead.rotation.y) * smoothing;
+    catHead.rotation.z += (look * headLookDirection * .08 - catHead.rotation.z) * smoothing;
   }
   sleepSign.visible = sleeping;
   const height = sleeping ? .65 : 1;
@@ -528,23 +686,27 @@ async function connect() {
         answerTimer = setTimeout(showResult, 350);
       } else showResult();
     });
-    room.onMessage("world", ({ rats, cat: catState, kid: kidState }: World) => {
-      kid.visible = true;
-      kidPlaying = kidState.playing; kidCarrying = Boolean(kidState.carrying);
-      const kidX = kidState.x - kid.position.x, kidZ = kidState.z - kid.position.z;
-      if (Math.hypot(kidX, kidZ) > .01) kid.rotation.y = Math.atan2(kidX, kidZ);
-      else if (kidState.playing) kid.rotation.y = Math.atan2(catState.x - kidState.x, catState.z - kidState.z);
-      setPositionTarget(kid, kidState.x, 0, kidState.z);
+    room.onMessage("world", ({ rats, cat: catState, kid: kidState, girl: girlState }: World) => {
+      for (const [child, state] of [[boy, kidState], [girl, girlState]] as const) {
+        child.mesh.visible = true;
+        child.playing = state.playing;
+        child.carrying = Boolean(state.carrying);
+        const dx = state.x - child.mesh.position.x, dz = state.z - child.mesh.position.z;
+        if (Math.hypot(dx, dz) > .01) child.heading = Math.atan2(dx, dz);
+        else if (state.playing) child.heading = Math.atan2(catState.x - state.x, catState.z - state.z);
+        setPositionTarget(child.mesh, state.x, 0, state.z);
+      }
+      const catHolder = girlState.playing ? girl.mesh : kid;
       meowSign.visible = Boolean(catState.heldByKid);
       catRelaxation = catState.relax;
       catAirborne = catState.jumpProgress !== undefined;
       const resting = catRelaxation?.phase === "rest";
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
-      if (catState.heldByKid) cat.rotation.y = kid.rotation.y + Math.PI / 2;
+      if (catState.heldByKid) cat.rotation.y = catHolder.rotation.y + Math.PI / 2;
       else if (resting && !catAirborne && catRelaxation?.activity !== "walk") cat.rotation.y = Math.PI;
       else if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
       const heldOffset = catState.heldByKid ? .65 : 0;
-      setPositionTarget(cat, catState.x + Math.sin(kid.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(kid.rotation.y) * heldOffset);
+      setPositionTarget(cat, catState.x + Math.sin(catHolder.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(catHolder.rotation.y) * heldOffset);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
@@ -563,9 +725,11 @@ async function connect() {
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
         } else if (rat.state === "carried") {
           cagedMovement.delete(rat.id);
-          if (rat.carrier === "kid") {
-            setPositionTarget(mesh, kidState.x + Math.sin(kid.rotation.y) * .65, 1.7, kidState.z + Math.cos(kid.rotation.y) * .65);
-            mesh.rotation.y = kid.rotation.y + Math.PI / 2;
+          if (rat.carrier === "kid" || rat.carrier === "girl") {
+            const holder = rat.carrier === "girl" ? girl.mesh : kid;
+            const state = rat.carrier === "girl" ? girlState : kidState;
+            setPositionTarget(mesh, state.x + Math.sin(holder.rotation.y) * .65, 1.7, state.z + Math.cos(holder.rotation.y) * .65);
+            mesh.rotation.y = holder.rotation.y + Math.PI / 2;
           } else {
             setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, catState.y + .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
             mesh.rotation.y = cat.rotation.y + Math.PI / 2;
@@ -582,7 +746,7 @@ async function connect() {
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = gamePaused;
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? rat.carrier === "kid" ? "The child is carrying you to the cage roof." : "The cat caught you!" : rat.state === "roof" ? rat.surface === "sofa" ? "Sofa or cat-bed bonus! The cat can jump up here." : rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? rat.carrier === "kid" || rat.carrier === "girl" ? "The child is carrying you to the cage roof." : "The cat caught you!" : rat.state === "roof" ? rat.surface === "sofa" ? "Sofa or cat-bed bonus! The cat can jump up here." : rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
         }
       }
       if (pointerTarget) sendMove();

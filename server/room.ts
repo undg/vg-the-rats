@@ -18,6 +18,7 @@ export class GameRoom extends Room {
   private design: LevelDesign = defaultLevelDesign();
   private geometry = createLevelRuntime(this.design);
   private kid = createKid(this.geometry);
+  private girl = createKid(this.geometry, this.kid);
   private revision = 0;
   private stopLevelUpdates?: () => void;
   private editor: string | null = null;
@@ -99,7 +100,8 @@ export class GameRoom extends Room {
       if (!this.editor) {
         const previous = contactPositions(this.rats, this.cat);
         updateGame(this.rats, this.cat, dt, this.geometry);
-        updateKid(this.kid, this.rats, this.cat, previous, dt, this.geometry, this.disconnected.values());
+        updateKid(this.kid, this.rats, this.cat, previous, dt, this.geometry, this.disconnected.values(), [this.girl]);
+        updateKid(this.girl, this.rats, this.cat, previous, dt, this.geometry, this.disconnected.values(), [this.kid]);
       }
       for (const client of this.clients) {
         if (!this.editor && this.rats.get(client.sessionId)?.state === "caged" && !this.puzzles.has(client.sessionId)) {
@@ -111,8 +113,8 @@ export class GameRoom extends Room {
       this.broadcast("world", { rats: [...this.rats.values()].map((rat) => {
         const { id, name, color, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
-        return { id, name, color, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : "cat") : undefined, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
-      }), cat: { ...this.cat, y: this.cat.heldByKid ? 1.3 : catHeight(this.cat) }, kid: { x: this.kid.x, z: this.kid.z, carrying: this.kid.carrying, playing: this.kid.playRemaining > 0 } });
+        return { id, name, color, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
+      }), cat: { ...this.cat, y: this.cat.heldByKid ? 1.3 : catHeight(this.cat) }, kid: { x: this.kid.x, z: this.kid.z, carrying: this.kid.carrying, playing: this.kid.playRemaining > 0 }, girl: { x: this.girl.x, z: this.girl.z, carrying: this.girl.carrying, playing: this.girl.playRemaining > 0 } });
     }, 50);
   }
 
@@ -133,6 +135,7 @@ export class GameRoom extends Room {
     this.geometry = createLevelRuntime(level.design);
     this.cat = { x: this.geometry.cat.x, z: this.geometry.cat.z, carrying: null, speed: CAT_START_SPEED };
     this.kid = createKid(this.geometry);
+    this.girl = createKid(this.geometry, this.kid);
     this.puzzles.clear();
     const all = [...this.rats.values(), ...this.disconnected.values()];
     for (const rat of all) {
@@ -148,6 +151,7 @@ export class GameRoom extends Room {
 
   private removePlayer(id: string) {
     if (this.kid.carrying === id) this.kid.carrying = null;
+    if (this.girl.carrying === id) this.girl.carrying = null;
     removeRat(this.rats, this.cat, id); this.disconnected.delete(id); this.puzzles.delete(id);
   }
 
@@ -155,7 +159,7 @@ export class GameRoom extends Room {
     const rat = this.rats.get(client.sessionId);
     if (rat) {
       this.disconnected.set(client.sessionId, rat);
-      const releasedByKid = releaseKidRat(this.kid, rat);
+      const releasedByKid = releaseKidRat(this.kid, rat) || releaseKidRat(this.girl, rat);
       removeRat(this.rats, this.cat, client.sessionId);
       rat.dx = rat.dz = rat.vx = rat.vz = 0;
       if (!releasedByKid && rat.state === "carried") releaseCarriedRat(rat, this.cat);
