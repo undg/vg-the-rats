@@ -48,7 +48,7 @@ test("nonfloor rats do not earn bowl points and caged scores remain clamped", ()
     if (state === "roof") { rat.x = 0; rat.z = 0; }
     const rats = new Map([[rat.id, rat]]);
     updateGame(rats, distantCat(), .5);
-    assert.equal(rat.score, state === "caged" ? 140.5 : 200);
+    assert.equal(rat.score, state === "caged" ? 140.5 : state === "roof" ? 174.5 : 200);
     if (state === "caged") {
       updateGame(rats, distantCat(), 2);
       assert.equal(rat.score, 0);

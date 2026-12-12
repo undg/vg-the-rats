@@ -1,5 +1,5 @@
 import { Room, Client } from "colyseus";
-import { CAT_START_SPEED, placeRatOnRoof, removeRat, updateGame, type Rat, type Cat } from "./game";
+import { CAT_START_SPEED, placeRatOnRoof, ratHeight, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
 import { OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
@@ -15,10 +15,10 @@ export class GameRoom extends Room {
   onCreate() {
     this.onMessage("resume", (client) => {
       const rat = this.rats.get(client.sessionId);
-      client.send("resume", { state: rat?.state ?? null });
+      client.send("resume", { state: rat?.state ?? null, y: rat ? ratHeight(rat) : 0, surface: rat?.surface });
       const puzzles = this.puzzles.get(client.sessionId);
       if (rat?.state === "caged" && puzzles) client.send("puzzle", { result: "start", question: puzzles.view() });
-      else if (rat?.state === "roof") client.send("puzzle", { result: "escaped" });
+      else if (rat?.state === "roof" && rat.surface !== "fireplace") client.send("puzzle", { result: "escaped" });
     });
     this.onMessage("reset", (client) => {
       this.removePlayer(client.sessionId);
@@ -70,9 +70,10 @@ export class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map(({ id, name, color, x, z, state, score, jumpProgress }) => {
+      this.broadcast("world", { rats: [...this.rats.values()].map((rat) => {
+        const { id, name, color, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
-        return { id, name, color, x, z, state, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
+        return { id, name, color, x, z, y: ratHeight(rat), state, surface, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
       }), cat: this.cat });
     }, 50);
   }

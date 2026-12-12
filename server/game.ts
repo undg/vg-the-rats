@@ -1,15 +1,18 @@
 import { CAGE, CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
-import { moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
+import { isBlocked, moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 export { CAGE } from "../shared/level";
 
-export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number } };
+export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; surface?: "fireplace"; jumpEndSurface?: "fireplace"; jumpStartY?: number; jumpEndY?: number };
 export type Cat = { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
 const CAGED_MULTIPLIER = 7;
+const SAFE_SURFACE_MULTIPLIER = 3;
+export const FIREPLACE_HEIGHT = 3.25;
+const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
 const MILK_BOWL_MULTIPLIER = 670;
 const MILK_BOWL_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
@@ -24,6 +27,23 @@ function isNearMilkBowl(point: { x: number; z: number }) {
 
 export function isRatOnFloor(rat: Rat) {
   return rat.state === "free";
+}
+
+export function ratHeight(rat: Rat) {
+  if (rat.state === "roof") return rat.surface === "fireplace" ? FIREPLACE_HEIGHT : 2;
+  if (rat.state !== "jumping") return 0;
+  const progress = rat.jumpProgress ?? 0;
+  return (rat.jumpStartY ?? 2) * (1 - progress) + (rat.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
+}
+
+function startJump(rat: Rat, end: { x: number; z: number }, endSurface?: "fireplace") {
+  rat.jumpStartY = ratHeight(rat);
+  rat.jumpEndY = endSurface === "fireplace" ? FIREPLACE_HEIGHT : 0;
+  rat.jumpStart = { x: rat.x, z: rat.z };
+  rat.jumpEnd = end;
+  rat.jumpEndSurface = endSurface;
+  rat.jumpProgress = 0;
+  rat.state = "jumping";
 }
 
 export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>) {
@@ -43,14 +63,22 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
     if (isRatOnFloor(rat)) rat.score += SCORE_RATE * (isNearMilkBowl(rat) ? MILK_BOWL_MULTIPLIER : FREE_MULTIPLIER) * dt;
-    else if (rat.state === "caged") rat.score = Math.max(0, rat.score - SCORE_RATE * CAGED_MULTIPLIER * dt);
+    else if (rat.state === "caged" || rat.state === "roof") {
+      const multiplier = rat.state === "caged" ? CAGED_MULTIPLIER : SAFE_SURFACE_MULTIPLIER;
+      rat.score = Math.max(0, rat.score - SCORE_RATE * multiplier * dt);
+    }
     if (rat.state === "jumping") {
       rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
       if (rat.jumpStart && rat.jumpEnd) {
         rat.x = rat.jumpStart.x + (rat.jumpEnd.x - rat.jumpStart.x) * rat.jumpProgress;
         rat.z = rat.jumpStart.z + (rat.jumpEnd.z - rat.jumpStart.z) * rat.jumpProgress;
       }
-      if (rat.jumpProgress === 1) { rat.state = "free"; delete rat.jumpProgress; delete rat.jumpStart; delete rat.jumpEnd; }
+      if (rat.jumpProgress === 1) {
+        rat.state = rat.jumpEndSurface ? "roof" : "free";
+        rat.surface = rat.jumpEndSurface;
+        delete rat.jumpProgress; delete rat.jumpStart; delete rat.jumpEnd;
+        delete rat.jumpEndSurface; delete rat.jumpStartY; delete rat.jumpEndY;
+      }
       continue;
     }
     if (!isRatOnFloor(rat) && rat.state !== "roof") continue;
@@ -61,30 +89,47 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     rat.vx += changeX * factor;
     rat.vz += changeZ * factor;
     if (rat.state === "roof") {
-      const stepX = rat.vx * dt, stepZ = rat.vz * dt;
-      const edge = 2.2;
-      const nextX = rat.x + stepX, nextZ = rat.z + stepZ;
-      if (Math.abs(nextX - CAGE.x) >= edge || Math.abs(nextZ - CAGE.z) >= edge) {
-        const tx = stepX ? (CAGE.x + Math.sign(stepX) * edge - rat.x) / stepX : Infinity;
-        const tz = stepZ ? (CAGE.z + Math.sign(stepZ) * edge - rat.z) / stepZ : Infinity;
+      const surface = rat.surface === "fireplace" ? fireplace : { ...CAGE, width: 4.4, depth: 4.4 };
+      const minX = surface.x - surface.width / 2, maxX = surface.x + surface.width / 2;
+      const minZ = surface.z - surface.depth / 2, maxZ = surface.z + surface.depth / 2;
+      const nextX = Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, rat.x + rat.vx * dt));
+      const nextZ = Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, rat.z + rat.vz * dt));
+      const stepX = nextX - rat.x, stepZ = nextZ - rat.z;
+      if ((stepX < 0 && nextX <= minX) || (stepX > 0 && nextX >= maxX)
+        || (stepZ < 0 && nextZ <= minZ) || (stepZ > 0 && nextZ >= maxZ)) {
+        const tx = stepX ? ((stepX > 0 ? maxX : minX) - rat.x) / stepX : Infinity;
+        const tz = stepZ ? ((stepZ > 0 ? maxZ : minZ) - rat.z) / stepZ : Infinity;
         const fraction = Math.min(tx, tz);
         rat.x += stepX * fraction;
         rat.z += stepZ * fraction;
-        rat.jumpStart = { x: rat.x, z: rat.z };
-        // Continue along the launch direction until the whole rat clears the cage.
-        const landingEdge = edge + RAT_RADIUS + .1;
-        const landingX = stepX ? (CAGE.x + Math.sign(stepX) * landingEdge - rat.x) / stepX : Infinity;
-        const landingZ = stepZ ? (CAGE.z + Math.sign(stepZ) * landingEdge - rat.z) / stepZ : Infinity;
-        const clearance = Math.min(landingX, landingZ);
-        rat.jumpEnd = { x: rat.x + stepX * clearance, z: rat.z + stepZ * clearance };
-        rat.state = "jumping";
-        rat.jumpProgress = 0;
+        // Continue along the launch direction until the whole rat clears the surface.
+        const clearance = RAT_RADIUS + .1;
+        const landingX = stepX ? ((stepX > 0 ? maxX + clearance : minX - clearance) - rat.x) / stepX : Infinity;
+        const landingZ = stepZ ? ((stepZ > 0 ? maxZ + clearance : minZ - clearance) - rat.z) / stepZ : Infinity;
+        const distance = Math.min(landingX, landingZ);
+        const end = { x: rat.x + stepX * distance, z: rat.z + stepZ * distance };
+        if (Math.abs(end.x) <= RAT_LIMIT_X && Math.abs(end.z) <= RAT_LIMIT_Z && !isBlocked(end, OBSTACLES, RAT_RADIUS)) startJump(rat, end);
+        else rat.vx = rat.vz = 0;
       } else { rat.x = nextX; rat.z = nextZ; }
       continue;
     }
     const next = moveWithCollisions(rat, rat.vx * dt, rat.vz * dt, OBSTACLES, RAT_RADIUS);
     rat.x = Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, next.x));
     rat.z = Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, next.z));
+    const minX = fireplace.x - fireplace.width / 2, maxX = fireplace.x + fireplace.width / 2;
+    const minZ = fireplace.z - fireplace.depth / 2, maxZ = fireplace.z + fireplace.depth / 2;
+    const onXFace = rat.z > minZ - RAT_RADIUS && rat.z < maxZ + RAT_RADIUS
+      && ((Math.abs(rat.x - (minX - RAT_RADIUS)) < 1e-9 && rat.dx > 0 && rat.vx > 0)
+        || (Math.abs(rat.x - (maxX + RAT_RADIUS)) < 1e-9 && rat.dx < 0 && rat.vx < 0));
+    const onZFace = rat.x > minX - RAT_RADIUS && rat.x < maxX + RAT_RADIUS
+      && ((Math.abs(rat.z - (minZ - RAT_RADIUS)) < 1e-9 && rat.dz > 0 && rat.vz > 0)
+        || (Math.abs(rat.z - (maxZ + RAT_RADIUS)) < 1e-9 && rat.dz < 0 && rat.vz < 0));
+    if (dt > 0 && (onXFace || onZFace)) {
+      startJump(rat, {
+        x: Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, Math.max(minX + .1, Math.min(maxX - .1, rat.x)))),
+        z: Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, Math.max(minZ + .1, Math.min(maxZ - .1, rat.z)))),
+      }, "fireplace");
+    }
   }
 
   let carried = cat.carrying ? rats.get(cat.carrying) : undefined;

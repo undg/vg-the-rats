@@ -13,7 +13,7 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "fireplace"; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null; relax?: CatRelaxation } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -209,6 +209,7 @@ let ownRat: THREE.Group | undefined;
 let followCat = false;
 let spawn: ((x: number, z: number) => void) | undefined;
 let ownRatState: Rat["state"] | undefined;
+let ownRoofHeight = 2;
 let started = false;
 let sendMoveWith = (_x: number, _z: number) => {};
 function sendMove() {
@@ -246,7 +247,7 @@ function pointOnFloor(event: { clientX: number; clientY: number }) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  ground.constant = ownRatState === "roof" ? -2 : 0;
+  ground.constant = ownRatState === "roof" ? -ownRoofHeight : 0;
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
 function steer(event: PointerEvent) {
@@ -332,14 +333,15 @@ async function connect() {
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
     let selectedAnswer: HTMLButtonElement | undefined;
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
-    room.onMessage("resume", ({ state }: { state: Rat["state"] | null }) => {
+    room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "fireplace" }) => {
       started = state !== null;
       if (started) sendColor(selectedColor);
       spawn = state === null ? spawnPlayer : undefined;
       status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
       gameHint.hidden = state !== null && state !== "roof";
-      gameHint.textContent = state === "roof" ? "Hold to walk off the cage" : "Tap or click to start";
+      gameHint.textContent = state === "roof" ? surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "Tap or click to start";
       ownRatState = state ?? undefined;
+      ownRoofHeight = y;
     });
     room.onDrop(() => {
       clearTimeout(answerTimer);
@@ -387,6 +389,7 @@ async function connect() {
       if (result === "escaped") {
         puzzle.hidden = true;
         ownRatState = "roof";
+        ownRoofHeight = 2;
         gameHint.textContent = "Hold to walk off the cage";
         gameHint.hidden = false;
         return;
@@ -457,18 +460,17 @@ async function connect() {
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
           cagedMovement.delete(rat.id);
-          const p = rat.jumpProgress ?? 0;
-          const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
-          setPositionTarget(mesh, rat.x, height, rat.z);
+          setPositionTarget(mesh, rat.x, rat.y, rat.z);
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
           ownRatState = rat.state;
+          ownRoofHeight = rat.y;
           followCat = rat.state === "caged";
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Hold to walk off the cage." : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
         }
       }
       if (pointerTarget) sendMove();

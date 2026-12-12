@@ -90,6 +90,7 @@ for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [Math.SQRT1_2, Math.SQ
     const cat: Cat = { x: 18, z: 12, carrying: null, speed: CAT_START_SPEED };
     for (let i = 0; i < 30 && rat.state === "roof"; i++) updateGame(rats, cat, .05);
     assert.equal(rat.state, "jumping");
+    const launchScore = rat.score;
     assert.ok(Math.abs(Math.max(Math.abs(rat.x), Math.abs(rat.z)) - 2.2) < 1e-10);
     const start = { ...rat.jumpStart! }, end = { ...rat.jumpEnd! };
     updateGame(rats, cat, .4);
@@ -99,7 +100,7 @@ for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [Math.SQRT1_2, Math.SQ
     rat.dx = rat.dz = 0;
     updateGame(rats, cat, .4);
     assert.equal(rat.state, "free");
-    assert.equal(rat.score, 10);
+    assert.equal(rat.score, launchScore);
     assert.deepEqual({ x: rat.x, z: rat.z }, end);
     assert.equal(isBlocked(rat, OBSTACLES, RAT_RADIUS), false);
     assert.equal(rat.jumpStart, undefined);
