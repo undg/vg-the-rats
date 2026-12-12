@@ -4,7 +4,8 @@ import { createRatTail, dragRatTail, RAT_TAIL_SEGMENTS } from "./rat-tail";
 import { ratLegPose, RAT_STRIDE_LENGTH, RAT_UPPER_LEG, RAT_LOWER_LEG } from "./rat-gait";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
-import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
+import { isRatColor, RAT_COLORS, type RatCoatColors } from "../shared/rat-colors";
+import { createRatCoat } from "./rat-coat";
 import { LEVEL } from "../shared/level";
 import { defaultLevelDesign, LEVEL_SLOT_COUNT, type LevelDesign } from "../shared/level-design";
 import { openDesigner } from "./designer";
@@ -16,12 +17,12 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type ChildState = { x: number; z: number; carrying: string | null; playing: boolean };
 type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><div id="colors"></div><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
 const requestedLevel = Number(new URLSearchParams(location.search).get("level") ?? 1);
 const levelSlot = Number.isInteger(requestedLevel) && requestedLevel >= 1 && requestedLevel <= LEVEL_SLOT_COUNT ? requestedLevel : 1;
 const levelList = document.createElement("div");
@@ -64,28 +65,42 @@ menuDetails.addEventListener("toggle", () => { if (menuDetails.open) void refres
 setInterval(() => { if (menuDetails.open) void refreshEditing(); }, 5000);
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
-const savedColor = localStorage.getItem("rat-color");
-let selectedColor: string = isRatColor(savedColor) ? savedColor : RAT_COLORS[0].value;
-let sendColor = (_color: string) => {};
-const colors = document.querySelector<HTMLFieldSetElement>("#colors")!;
-for (const color of RAT_COLORS) {
-  const label = document.createElement("label");
-  const input = document.createElement("input");
-  input.type = "radio";
-  input.name = "rat-color";
-  input.value = color.value;
-  input.checked = color.value === selectedColor;
-  input.setAttribute("aria-label", color.name);
-  input.addEventListener("change", () => {
-    selectedColor = color.value;
-    localStorage.setItem("rat-color", selectedColor);
-    sendColor(selectedColor);
-  });
-  const swatch = document.createElement("span");
-  swatch.style.backgroundColor = color.value;
-  label.title = color.name;
-  label.append(input, swatch);
-  colors.appendChild(label);
+const colorKeys = ["rat-color", "rat-color-2", "rat-color-3"];
+const defaults = [RAT_COLORS[0].value, "#ffffff", "#9b6b49"];
+const savedColors = colorKeys.map((key) => localStorage.getItem(key));
+const selectedColors: RatCoatColors = [
+  isRatColor(savedColors[0]) ? savedColors[0] : defaults[0],
+  isRatColor(savedColors[1]) ? savedColors[1] : defaults[1],
+  isRatColor(savedColors[2]) ? savedColors[2] : defaults[2],
+];
+let sendColors = (_colors: RatCoatColors) => {};
+const colors = document.querySelector<HTMLElement>("#colors")!;
+for (const [index, title] of ["Base coat", "Patches", "Accent patches"].entries()) {
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "coat-colors";
+  const legend = document.createElement("legend");
+  legend.textContent = title;
+  fieldset.append(legend);
+  for (const color of RAT_COLORS) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = colorKeys[index];
+    input.value = color.value;
+    input.checked = color.value === selectedColors[index];
+    input.setAttribute("aria-label", color.name);
+    input.addEventListener("change", () => {
+      selectedColors[index] = color.value;
+      localStorage.setItem(colorKeys[index], color.value);
+      sendColors(selectedColors);
+    });
+    const swatch = document.createElement("span");
+    swatch.style.backgroundColor = color.value;
+    label.title = color.name;
+    label.append(input, swatch);
+    fieldset.append(label);
+  }
+  colors.append(fieldset);
 }
 const status = document.querySelector<HTMLElement>("#status")!;
 const score = document.querySelector<HTMLElement>("#score")!;
@@ -333,11 +348,12 @@ let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 const ratEyes = new WeakMap<THREE.Group, THREE.Mesh[]>();
+const ratCoats = new WeakMap<THREE.Group, ReturnType<typeof createRatCoat>>();
 const ratGaits = new WeakMap<THREE.Group, { legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[]; phase: number; weight: number; grounded: boolean; previous?: { x: number; z: number } }>();
 const ratTails = new WeakMap<THREE.Group, { segments: THREE.Mesh[]; points: ReturnType<typeof createRatTail>; height: number }>();
 const tailUp = new THREE.Vector3(0, 1, 0);
 const tailRoot = new THREE.Vector3(), tailStart = new THREE.Vector3(), tailEnd = new THREE.Vector3();
-function createRat(color: string) {
+function createRat(color: string, colors: RatCoatColors, id: string) {
   const group = new THREE.Group();
   const material = new THREE.MeshStandardMaterial({ color });
   ratMaterials.set(group, material);
@@ -390,6 +406,7 @@ function createRat(color: string) {
     segments.push(segment);
   }
   ratTails.set(group, { segments, points: createRatTail({ x: 0, z: -.75 }, 0), height: 0 });
+  ratCoats.set(group, createRatCoat(group, material, colors, id));
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -634,7 +651,7 @@ async function connect() {
     const client = new Client(`${protocol}//${location.host}/colyseus`);
     const tokenKey = `rat-reconnection-token-${levelSlot}`;
     const token = localStorage.getItem(tokenKey) ?? (levelSlot === 1 ? localStorage.getItem("rat-reconnection-token") : null);
-    const room = await joinOrReconnect(client, token, { name: nameInput.value.trim(), color: selectedColor, level: levelSlot });
+    const room = await joinOrReconnect(client, token, { name: nameInput.value.trim(), color: selectedColors[0], colors: selectedColors, level: levelSlot });
     localStorage.setItem(tokenKey, room.reconnectionToken);
     if (levelSlot === 1) localStorage.removeItem("rat-reconnection-token");
     status.textContent = "Connecting…";
@@ -645,7 +662,8 @@ async function connect() {
     };
     nameInput.addEventListener("change", saveName);
     sendMoveWith = (x, z) => room.send("move", { x, z });
-    sendColor = (color) => room.send("color", color);
+    sendColors = (colors) => room.send("profile", { colors });
+    sendColors(selectedColors);
     const puzzle = document.querySelector<HTMLElement>("#puzzle")!;
     const progress = document.querySelector<HTMLElement>("#puzzle-progress")!;
     const escapeRat = document.querySelector<HTMLElement>("#escape-rat")!;
@@ -704,7 +722,7 @@ async function connect() {
       score.textContent = "Score: 0";
       started = true;
       const mesh = meshes.get(room.sessionId);
-      if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
+      if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
       cagedMovement.delete(room.sessionId);
       puzzle.hidden = true;
       ownRatState = "roof";
@@ -787,16 +805,16 @@ async function connect() {
       setPositionTarget(cat, catState.x + Math.sin(catHolder.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(catHolder.rotation.y) * heldOffset);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratTails.get(mesh)?.segments.forEach((segment) => segment.geometry.dispose()); meshes.delete(id); cagedMovement.delete(id); }
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); ratTails.get(mesh)?.segments.forEach((segment) => segment.geometry.dispose()); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
-        if (!mesh) { mesh = createRat(rat.color); meshes.set(rat.id, mesh); scene.add(mesh); }
+        if (!mesh) { mesh = createRat(rat.color, rat.colors, rat.id); meshes.set(rat.id, mesh); scene.add(mesh); }
         else if (rat.state !== "caged") {
           const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
         ratGaits.get(mesh)!.grounded = rat.state !== "carried" && rat.state !== "jumping";
-        ratMaterials.get(mesh)!.color.set(rat.color);
+        ratCoats.get(mesh)!.update(rat.colors);
         for (const eye of ratEyes.get(mesh)!) eye.material = rat.color === "#000000" ? cream : dark;
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
         if (rat.state === "caged") {
@@ -833,7 +851,7 @@ async function connect() {
       updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColor = () => {}; });
+    room.onLeave(() => { nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColors = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

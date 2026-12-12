@@ -19,7 +19,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
   let returned: Room | undefined;
   const random = Math.random;
   try {
-    const room = await client.joinOrCreate("game", { name: "Test", color: "#6a9fdf", testX: 1, testZ: 4 });
+    const room = await client.joinOrCreate("game", { name: "Test", color: "#6a9fdf", colors: ["#6a9fdf", "#ffffff", "#9b6b49"], testX: 1, testZ: 4 });
     observer = await client.joinById(room.roomId);
     observer.onMessage("world", () => {});
     const token = room.reconnectionToken;
@@ -34,6 +34,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     }));
     const before = await worldWithRat;
     assert.equal(before.color, "#6a9fdf");
+    assert.deepEqual(before.colors, ["#6a9fdf", "#ffffff", "#9b6b49"]);
     await observerSeesBlue;
     for (const color of ["#000000", "#ffffff"]) {
       const observerSeesColor = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
@@ -47,7 +48,21 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     }));
     room.send("color", "#ad7fd4");
     await observerSeesPurple;
+    const coat = ["#ad7fd4", "#000000", "#ffffff"];
+    const observerSeesCoat = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
+      const rat = world.rats.find((item: { id: string }) => item.id === sessionId);
+      if (rat?.colors?.join(",") === coat.join(",")) resolve();
+    }));
+    room.send("profile", { colors: coat });
+    await observerSeesCoat;
+    const invalidCoatRejected = new Promise<void>((resolve, reject) => observer!.onMessage("world", (world) => {
+      const rat = world.rats.find((item: { id: string }) => item.id === sessionId);
+      if (rat?.name !== "Coat validation") return;
+      try { assert.deepEqual(rat.colors, coat); resolve(); } catch (error) { reject(error); }
+    }));
+    room.send("profile", { name: "Coat validation", colors: ["#ffffff", "#123456", "#000000"] });
     room.send("color", "#123456");
+    await invalidCoatRejected;
     const worldWithoutRat = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (!world.rats.some((item: { id: string }) => item.id === sessionId)) resolve();
     }));
@@ -68,6 +83,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     assert.equal(after.x, before.x);
     assert.equal(after.z, before.z);
     assert.equal(after.color, "#ad7fd4");
+    assert.deepEqual(after.colors, coat);
     assert.ok(after.score >= before.score);
 
     Math.random = () => .999999;

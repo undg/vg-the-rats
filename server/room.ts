@@ -1,13 +1,13 @@
 import { Room, Client } from "colyseus";
 import { CAT_START_SPEED, catHeight, placeRatOnRoof, ratHeight, releaseCarriedRat, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
-import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
+import { isRatColor, isRatCoatColors, ratCoatColors, type RatCoatColors } from "../shared/rat-colors";
 import { defaultLevelDesign, LEVEL_SLOT_COUNT, type LevelDesign } from "../shared/level-design";
 import { levels, levelEdits } from "./levels";
 import { createLevelRuntime } from "./level-runtime";
 import { contactPositions, createKid, releaseKidRat, updateKid } from "./kid";
 import type { StoredLevel } from "./level-store";
-type PlayerRat = Rat & { color: string };
+type PlayerRat = Rat & { color: string; colors: RatCoatColors };
 export class GameRoom extends Room {
   maxClients = 10;
   protected rats = new Map<string, PlayerRat>();
@@ -61,13 +61,19 @@ export class GameRoom extends Room {
     this.onMessage("profile", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);
       if (!rat || typeof input !== "object" || input === null) return;
-      const { name, color } = input as Record<string, unknown>;
+      const { name, color, colors } = input as Record<string, unknown>;
       if (typeof name === "string") rat.name = name.trim().slice(0, 20) || "Rat";
-      if (isRatColor(color)) rat.color = color;
+      if (isRatCoatColors(colors)) {
+        rat.colors = [...colors];
+        rat.color = colors[0];
+      } else if (colors === undefined && isRatColor(color)) {
+        rat.color = color;
+        rat.colors[0] = color;
+      }
     });
     this.onMessage("color", (client, color: unknown) => {
       const rat = this.rats.get(client.sessionId);
-      if (rat && isRatColor(color)) rat.color = color;
+      if (rat && isRatColor(color)) { rat.color = color; rat.colors[0] = color; }
     });
     this.onMessage("move", (client, input: unknown) => {
       if (this.editor) return;
@@ -111,9 +117,9 @@ export class GameRoom extends Room {
         }
       }
       this.broadcast("world", { rats: [...this.rats.values()].map((rat) => {
-        const { id, name, color, x, z, state, score, jumpProgress, surface } = rat;
+        const { id, name, color, colors, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
-        return { id, name, color, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
+        return { id, name, color, colors, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
       }), cat: { ...this.cat, y: this.cat.heldByKid ? 1.3 : catHeight(this.cat) }, kid: { x: this.kid.x, z: this.kid.z, carrying: this.kid.carrying, playing: this.kid.playRemaining > 0 }, girl: { x: this.girl.x, z: this.girl.z, carrying: this.girl.carrying, playing: this.girl.playRemaining > 0 } });
     }, 50);
   }
@@ -123,7 +129,8 @@ export class GameRoom extends Room {
   private spawnOnRoof(client: Client, input: unknown) {
     const options = typeof input === "object" && input !== null ? input as Record<string, unknown> : {};
     const name = typeof options.name === "string" ? options.name.trim().slice(0, 20) : "";
-    const rat: PlayerRat = { id: client.sessionId, name: name || "Rat", color: isRatColor(options.color) ? options.color : RAT_COLORS[0].value,
+    const colors = ratCoatColors(options.colors, options.color);
+    const rat: PlayerRat = { id: client.sessionId, name: name || "Rat", color: colors[0], colors,
       x: this.geometry.cage.x, z: this.geometry.cage.z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "roof" };
     placeRatOnRoof(rat, [...this.rats.values(), ...this.disconnected.values()], this.geometry.cage);
     this.rats.set(client.sessionId, rat);

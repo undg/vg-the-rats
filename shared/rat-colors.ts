@@ -13,6 +13,18 @@ export const RAT_COLORS = [
   { name: "White", value: "#ffffff" },
 ] as const;
 
+export type RatCoatColors = [string, string, string];
+
+export function isRatCoatColors(value: unknown): value is RatCoatColors {
+  return Array.isArray(value) && value.length === 3 && value.every(isRatColor);
+}
+
+export function ratCoatColors(value: unknown, color: unknown): RatCoatColors {
+  if (isRatCoatColors(value)) return [...value];
+  const base = isRatColor(color) ? color : RAT_COLORS[0].value;
+  return [base, base, base];
+}
+
 export function isRatColor(value: unknown): value is string {
   return typeof value === "string" && RAT_COLORS.some((color) => color.value === value);
 }
