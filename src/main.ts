@@ -2,9 +2,8 @@ import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
-import { CAGE, CAT_ITEMS, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_ITEMS, LEVEL } from "../shared/level";
 import type { CatRelaxation } from "../shared/cat-activity";
-import { isBlocked } from "../shared/collision";
 import { createCage } from "./cage";
 import { createCatItems } from "./cat-items";
 import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
@@ -204,7 +203,6 @@ let pointerTarget: THREE.Vector3 | undefined;
 let pointerScreen: { clientX: number; clientY: number } | undefined;
 let ownRat: THREE.Group | undefined;
 let followCat = false;
-let spawn: ((x: number, z: number) => void) | undefined;
 let ownRatState: Rat["state"] | undefined;
 let ownRoofHeight = 2;
 let started = false;
@@ -268,13 +266,7 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     if (pinching) return;
   }
   if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
-  if (!started) {
-    const point = pointOnFloor(event);
-    if (!spawn || !point || Math.abs(point.x) > RAT_LIMIT_X || Math.abs(point.z) > RAT_LIMIT_Z || isBlocked(point, OBSTACLES, RAT_RADIUS)) return;
-    spawn(point.x, point.z);
-    started = true;
-    gameHint.hidden = true;
-  }
+  if (!started) return;
   gameHint.hidden = true;
   activePointer = event.pointerId;
   renderer.domElement.setPointerCapture(event.pointerId);
@@ -314,12 +306,12 @@ async function connect() {
     const room = await joinOrReconnect(client, token);
     localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
     status.textContent = "Connecting…";
-    const spawnPlayer = (x: number, z: number) => {
+    const sendProfile = () => {
       const name = nameInput.value.trim();
       localStorage.setItem("rat-name", name);
-      room.send("start", { name, color: selectedColor, x, z });
-      document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
+      room.send("profile", { name, color: selectedColor });
     };
+    nameInput.addEventListener("change", sendProfile);
     sendMoveWith = (x, z) => room.send("move", { x, z });
     sendColor = (color) => room.send("color", color);
     const puzzle = document.querySelector<HTMLElement>("#puzzle")!;
@@ -332,11 +324,10 @@ async function connect() {
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "cage" | "fireplace" | "sofa" }) => {
       started = state !== null;
-      if (started) sendColor(selectedColor);
-      spawn = state === null ? spawnPlayer : undefined;
-      status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
-      gameHint.hidden = state !== null && state !== "roof";
-      gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa" : surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "Tap or click to start";
+      if (started) sendProfile();
+      status.textContent = state === null ? "Waiting for your rat…" : "Connected";
+      gameHint.hidden = state !== "roof";
+      gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa" : surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "";
       ownRatState = state ?? undefined;
       ownRoofHeight = y;
     });
@@ -345,7 +336,7 @@ async function connect() {
       selectedAnswer = undefined;
       activePointer = undefined;
       pointerTarget = undefined;
-      spawn = undefined;
+      started = false;
       ownRatState = undefined;
       puzzle.hidden = true;
       gameHint.hidden = true;
@@ -359,24 +350,25 @@ async function connect() {
     room.onMessage("reset", () => {
       clearTimeout(answerTimer);
       selectedAnswer = undefined;
-      restart.disabled = true;
+      restart.disabled = false;
       activePointer = undefined;
       pointerTarget = undefined;
       ownRat = undefined;
       followCat = false;
-      score.hidden = true;
-      started = false;
-      spawn = spawnPlayer;
+      score.hidden = false;
+      score.textContent = "Score: 0";
+      started = true;
       const mesh = meshes.get(room.sessionId);
       if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
       cagedMovement.delete(room.sessionId);
       puzzle.hidden = true;
-      ownRatState = undefined;
-      gameHint.textContent = "Tap or click to start";
+      ownRatState = "roof";
+      ownRoofHeight = 2;
+      gameHint.textContent = "Hold to walk off the cage";
       gameHint.hidden = false;
       choices.replaceChildren();
       progress.classList.remove("solved");
-      status.textContent = "Watching. Tap or click the room to spawn.";
+      status.textContent = "Hold to walk off the cage.";
       document.querySelector<HTMLDetailsElement>(".panel details")!.open = false;
     });
     room.onMessage("puzzle", (message: PuzzleMessage) => {
@@ -474,7 +466,7 @@ async function connect() {
       updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; spawn = undefined; sendMoveWith = () => {}; sendColor = () => {}; });
+    room.onLeave(() => { nameInput.removeEventListener("change", sendProfile); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColor = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

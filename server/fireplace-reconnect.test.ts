@@ -6,7 +6,7 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
 import { CAT_ITEMS, RAT_RADIUS } from "../shared/level";
 import { FIREPLACE_HEIGHT, type Rat } from "./game";
-import { GameRoom } from "./room";
+import { FloorStartRoom } from "./room-test-fixture";
 
 type Snapshot = Pick<Rat, "id" | "x" | "z" | "state" | "surface" | "score"> & { y: number };
 type World = { rats: Snapshot[] };
@@ -14,7 +14,7 @@ type World = { rats: Snapshot[] };
 test("fireplace height and safety survive multiplayer broadcasts and reconnect", { timeout: 15000 }, async () => {
   let dropped!: () => void;
   const drop = new Promise<void>((resolve) => { dropped = resolve; });
-  class TestRoom extends GameRoom {
+  class TestRoom extends FloorStartRoom {
     override onDrop(client: ServerClient) { super.onDrop(client); dropped(); }
   }
   const http = createServer();
@@ -28,7 +28,7 @@ test("fireplace height and safety survive multiplayer broadcasts and reconnect",
   const front = fireplace.z + fireplace.depth / 2;
   let room: Room | undefined, observer: Room | undefined, returned: Room | undefined;
   try {
-    room = await client.joinOrCreate("game");
+    room = await client.joinOrCreate("game", { testX: fireplace.x, testZ: front + RAT_RADIUS + .15 });
     observer = await client.joinById(room.roomId);
     const sessionId = room.sessionId;
     const token = room.reconnectionToken;
@@ -46,7 +46,6 @@ test("fireplace height and safety survive multiplayer broadcasts and reconnect",
       const rat = rats.find((item) => item.id === sessionId);
       if (rat?.state === "roof") resolve(rat);
     }));
-    room.send("start", { x: fireplace.x, z: front + RAT_RADIUS + .15 });
     const before = await onRoof;
     const observed = await observerSeesRoof;
     assert.equal(sawAscent, true);

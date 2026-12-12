@@ -4,13 +4,13 @@ import { createServer } from "node:http";
 import { Server, type Client as ServerClient } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
-import { GameRoom } from "./room";
+import { FloorStartRoom } from "./room-test-fixture";
 import { joinOrReconnect } from "../src/reconnection";
 
 test("the last player can reconnect to the same position in an empty room", { timeout: 10000 }, async () => {
   let dropped!: () => void;
   const drop = new Promise<void>((resolve) => { dropped = resolve; });
-  class TestRoom extends GameRoom {
+  class TestRoom extends FloorStartRoom {
     override onDrop(client: ServerClient) { super.onDrop(client); dropped(); }
   }
   const http = createServer();
@@ -22,13 +22,12 @@ test("the last player can reconnect to the same position in an empty room", { ti
   const client = new Client(`http://127.0.0.1:${address.port}`);
   let returned: Room | undefined;
   try {
-    const room = await client.joinOrCreate("game");
+    const room = await client.joinOrCreate("game", { name: "Test", testX: -18, testZ: 14 });
     const token = room.reconnectionToken;
     const sessionId = room.sessionId;
     const spawned = new Promise<void>((resolve) => room.onMessage("world", (world) => {
       if (world.rats.some((rat: { id: string }) => rat.id === sessionId)) resolve();
     }));
-    room.send("start", { name: "Test", x: -18, z: 14 });
     await spawned;
     room.reconnection.enabled = false;
     room.connection.close(1000);

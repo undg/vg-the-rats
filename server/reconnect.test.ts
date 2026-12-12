@@ -4,13 +4,13 @@ import { createServer } from "node:http";
 import { Server, matchMaker } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, CloseCode, type Room } from "@colyseus/sdk";
-import { GameRoom } from "./room";
+import { FloorStartRoom } from "./room-test-fixture";
 import { resumeAfterReconnect } from "../src/reconnection";
 
 test("a dropped player can return to their position, score, and cage puzzle", { timeout: 20000 }, async () => {
   const http = createServer();
   const server = new Server({ transport: new WebSocketTransport({ server: http }) });
-  server.define("game", GameRoom);
+  server.define("game", FloorStartRoom);
   await server.listen(0, "127.0.0.1");
   const address = http.address();
   assert.ok(address && typeof address !== "string");
@@ -19,7 +19,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
   let returned: Room | undefined;
   const random = Math.random;
   try {
-    const room = await client.joinOrCreate("game");
+    const room = await client.joinOrCreate("game", { name: "Test", color: "#6a9fdf", testX: -8, testZ: -6 });
     observer = await client.joinById(room.roomId);
     observer.onMessage("world", () => {});
     const token = room.reconnectionToken;
@@ -32,7 +32,6 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     const observerSeesBlue = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (world.rats.some((rat: { id: string; color: string }) => rat.id === sessionId && rat.color === "#6a9fdf")) resolve();
     }));
-    room.send("start", { name: "Test", color: "#6a9fdf", x: -8, z: -6 });
     const before = await worldWithRat;
     assert.equal(before.color, "#6a9fdf");
     await observerSeesBlue;
@@ -112,7 +111,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     returned.send("resume");
     assert.deepEqual(await puzzleAfterReturn, current);
     const afterAttemptedSpawn = new Promise<{ state: string }>((resolve) => returned!.onMessage("resume", resolve));
-    returned.send("start", { name: "Test", x: 18, z: 14 });
+    returned.send("profile", { name: "Test", x: 18, z: 14 });
     returned.send("resume");
     assert.equal((await afterAttemptedSpawn).state, "caged");
   } finally {

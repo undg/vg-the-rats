@@ -6,7 +6,7 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
 import { CAT_ITEMS, RAT_RADIUS } from "../shared/level";
 import { SOFA_HEIGHT, type Rat, type Cat } from "./game";
-import { GameRoom } from "./room";
+import { FloorStartRoom } from "./room-test-fixture";
 
 type Snapshot = Rat & { y: number };
 type World = { rats: Snapshot[]; cat: Cat & { y: number } };
@@ -15,7 +15,7 @@ for (const phase of ["roof", "carried-jump"] as const) {
   test(`sofa ${phase} reconnect preserves authoritative height and observer continuity`, { timeout: 15000 }, async () => {
     let dropped!: () => void;
     const drop = new Promise<void>((resolve) => { dropped = resolve; });
-    class TestRoom extends GameRoom {
+    class TestRoom extends FloorStartRoom {
       override onDrop(client: ServerClient) { super.onDrop(client); dropped(); }
     }
     const http = createServer();
@@ -25,9 +25,11 @@ for (const phase of ["roof", "carried-jump"] as const) {
     const address = http.address();
     assert.ok(address && typeof address !== "string");
     const client = new Client(`http://127.0.0.1:${address.port}`);
+    const sofa = CAT_ITEMS.find((item) => item.type === "sofa")!;
     let room: Room | undefined, observer: Room | undefined, returned: Room | undefined;
     try {
-      room = await client.joinOrCreate("game");
+      room = await client.joinOrCreate("game", { testX: sofa.x, testZ: sofa.z + sofa.depth / 2 + RAT_RADIUS + .15 });
+      room.onMessage("world", () => {});
       observer = await client.joinById(room.roomId);
       room.onMessage("puzzle", () => {});
       const sessionId = room.sessionId, token = room.reconnectionToken;
@@ -52,8 +54,6 @@ for (const phase of ["roof", "carried-jump"] as const) {
         observerSawCatJump ||= cat.jumpProgress !== undefined && cat.y > 0;
         if (rat && matches(rat, cat)) resolve();
       }));
-      const sofa = CAT_ITEMS.find((item) => item.type === "sofa")!;
-      room.send("start", { x: sofa.x, z: sofa.z + sofa.depth / 2 + RAT_RADIUS + .15 });
       await ready;
       await observedReady;
       assert.equal(observerSawRoof, true);

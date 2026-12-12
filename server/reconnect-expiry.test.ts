@@ -31,23 +31,20 @@ test("an expired reservation starts a fresh player", { timeout: 10000 }, async (
     observer.onMessage("world", () => {});
     const token = room.reconnectionToken;
     room.reconnection.enabled = false;
-    const rejectedSpawn = new Promise<{ state: string | null }>((resolve) => room.onMessage("resume", resolve));
-    room.send("start", { name: "Test", x: 0, z: 0 });
+    room.onMessage("puzzle", () => {});
+    const initial = new Promise<{ state: string | null }>((resolve) => room.onMessage("resume", resolve));
     room.send("resume");
-    assert.equal((await rejectedSpawn).state, null);
-    const playing = new Promise<void>((resolve) => room.onMessage("world", (world) => {
-      if (world.rats.some((rat: { id: string }) => rat.id === room.sessionId)) resolve();
-    }));
-    room.send("start", { name: "Test", x: 18, z: 14 });
-    await playing;
+    assert.equal((await initial).state, "roof");
     room.connection.close(1000);
     await expiry;
     await assert.rejects(client.reconnect(token));
     fresh = await joinOrReconnect(client, token);
     fresh.onMessage("world", () => {});
+    fresh.onMessage("puzzle", () => {});
     const resumed = new Promise<{ state: string | null }>((resolve) => fresh!.onMessage("resume", resolve));
     fresh.send("resume");
-    assert.equal((await resumed).state, null);
+    assert.equal((await resumed).state, "roof");
+    assert.notEqual(fresh.sessionId, room.sessionId);
   } finally {
     await fresh?.leave();
     await observer?.leave();
