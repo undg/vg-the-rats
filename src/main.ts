@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
+import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
 import { CAGE, CAT_ITEMS, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import type { CatRelaxation } from "../shared/cat-activity";
@@ -307,9 +308,7 @@ async function connect() {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
     const token = localStorage.getItem("rat-reconnection-token");
-    let room;
-    try { room = token ? await client.reconnect(token) : await client.joinOrCreate("game"); }
-    catch { room = await client.joinOrCreate("game"); }
+    const room = await joinOrReconnect(client, token);
     localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
     status.textContent = "Connecting…";
     const spawnPlayer = (x: number, z: number) => {
@@ -345,10 +344,7 @@ async function connect() {
       puzzle.hidden = true;
       status.textContent = "Reconnecting…";
     });
-    room.onReconnect(() => {
-      localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
-      room.send("resume");
-    });
+    room.onReconnect(() => resumeAfterReconnect(room, (token) => localStorage.setItem("rat-reconnection-token", token)));
     restart.addEventListener("click", () => {
       restart.disabled = true;
       room.send("reset");

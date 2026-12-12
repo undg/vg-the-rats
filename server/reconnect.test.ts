@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
-import { Server } from "colyseus";
+import { Server, matchMaker } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { Client, type Room } from "@colyseus/sdk";
+import { Client, CloseCode, type Room } from "@colyseus/sdk";
 import { GameRoom } from "./room";
+import { resumeAfterReconnect } from "../src/reconnection";
 
 test("a dropped player can return to their position, score, and cage puzzle", { timeout: 20000 }, async () => {
   const http = createServer();
@@ -75,10 +76,30 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     returned.send("answer", { id: question.id, choice: 0 });
     const result = await response;
     assert.equal(result.result, "wrong");
-    const current = result.question;
-    assert.equal(current.total, 4);
+    assert.equal(result.question.total, 4);
     await observerSeesProgress;
-    const cagedToken = returned.reconnectionToken;
+    const correct = new Promise<any>((resolve) => returned!.onMessage("puzzle", resolve));
+    returned.send("answer", { id: result.question.id, choice: result.question.choices.indexOf("sphere") });
+    const current = (await correct).question;
+    assert.equal(current.solved, 1);
+    assert.equal(current.total, 4);
+
+    let savedToken = returned.reconnectionToken;
+    const oldToken = savedToken;
+    returned.reconnection.minUptime = 0;
+    returned.reconnection.delay = 1;
+    returned.reconnection.minDelay = 1;
+    returned.onReconnect(() => resumeAfterReconnect(returned!, (token) => { savedToken = token; }));
+    const autoResumed = new Promise<{ state: string }>((resolve) => returned!.onMessage("resume", resolve));
+    const autoPuzzle = new Promise<any>((resolve) => returned!.onMessage("puzzle", (message) => resolve(message.question)));
+    const serverClient = matchMaker.getLocalRoomById(returned.roomId).clients.get(sessionId);
+    assert.ok(serverClient);
+    serverClient.leave(CloseCode.MAY_TRY_RECONNECT);
+    assert.equal((await autoResumed).state, "caged");
+    assert.deepEqual(await autoPuzzle, current);
+    assert.notEqual(savedToken, oldToken);
+    assert.equal(savedToken, returned.reconnectionToken);
+    const cagedToken = savedToken;
     returned.reconnection.enabled = false;
     const cagedGone = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (!world.rats.some((item: { id: string }) => item.id === sessionId)) resolve();
@@ -90,6 +111,10 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     const puzzleAfterReturn = new Promise<any>((resolve) => returned!.onMessage("puzzle", (message) => resolve(message.question)));
     returned.send("resume");
     assert.deepEqual(await puzzleAfterReturn, current);
+    const afterAttemptedSpawn = new Promise<{ state: string }>((resolve) => returned!.onMessage("resume", resolve));
+    returned.send("start", { name: "Test", x: 18, z: 14 });
+    returned.send("resume");
+    assert.equal((await afterAttemptedSpawn).state, "caged");
   } finally {
     Math.random = random;
     await returned?.leave();

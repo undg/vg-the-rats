@@ -5,6 +5,7 @@ import { Server, type Client as ServerClient } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
 import { GameRoom } from "./room";
+import { joinOrReconnect } from "../src/reconnection";
 
 test("an expired reservation starts a fresh player", { timeout: 10000 }, async () => {
   let expired!: () => void;
@@ -42,7 +43,7 @@ test("an expired reservation starts a fresh player", { timeout: 10000 }, async (
     room.connection.close(1000);
     await expiry;
     await assert.rejects(client.reconnect(token));
-    fresh = await client.joinOrCreate("game");
+    fresh = await joinOrReconnect(client, token);
     fresh.onMessage("world", () => {});
     const resumed = new Promise<{ state: string | null }>((resolve) => fresh!.onMessage("resume", resolve));
     fresh.send("resume");
