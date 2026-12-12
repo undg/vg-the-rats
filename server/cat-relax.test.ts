@@ -5,7 +5,7 @@ import { CAT_ITEMS, CAT_RADIUS, OBSTACLES } from "../shared/level";
 import { relaxCat } from "./cat-relax";
 import { CAT_START_SPEED, updateGame, type Cat, type Rat } from "./game";
 
-for (const [activity, roll, type] of [["drink", 0, "milk-bowl"], ["sleep", .26, "cat-bed"], ["warm", .51, "fireplace"]] as const) {
+for (const [activity, roll, type] of [["drink", 0, "milk-bowl"], ["sleep", .26, "sofa"], ["warm", .51, "fireplace"]] as const) {
   test(`cat reaches the ${type} and rests briefly to ${activity}`, () => {
     const item = CAT_ITEMS.find((candidate) => candidate.type === type)!;
     const cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED };
@@ -44,8 +44,8 @@ test("cat relaxes when nobody is playing or all rats are caged", () => {
   assert.ok(cat.relax);
 });
 
-test("a free rat interrupts relaxation and the cat resumes chasing", () => {
-  const cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED, relax: { activity: "sleep", phase: "rest", destination: { x: 6, z: 4 }, remaining: 5 } };
+test("a free rat interrupts warming and the cat resumes chasing", () => {
+  const cat: Cat = { x: 6, z: 4, carrying: null, speed: CAT_START_SPEED, relax: { activity: "warm", phase: "rest", destination: { x: 6, z: 4 }, remaining: 5 } };
   const rat: Rat = { id: "a", name: "Rat", x: 8, z: 4, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
   updateGame(new Map([[rat.id, rat]]), cat, .1);
   assert.equal(cat.relax, undefined);

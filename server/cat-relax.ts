@@ -15,7 +15,7 @@ function chooseActivity(previous: CatActivity | undefined, random: () => number)
       if (!isBlocked(point, OBSTACLES, CAT_RADIUS)) { destination = point; break; }
     }
   } else {
-    const type = activity === "drink" ? "milk-bowl" : activity === "sleep" ? "cat-bed" : "fireplace";
+    const type = activity === "drink" ? "milk-bowl" : activity === "sleep" ? "sofa" : "fireplace";
     const item = CAT_ITEMS.find((candidate) => candidate.type === type)!;
     destination = { x: item.x, z: item.z + item.depth / 2 + CAT_RADIUS + .25 };
   }

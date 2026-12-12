@@ -13,8 +13,8 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "cage" | "fireplace"; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
-type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null; relax?: CatRelaxation } };
+type Rat = { id: string; name: string; color: string; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; jumpProgress?: number; relax?: CatRelaxation } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
@@ -125,6 +125,7 @@ sleepSign.visible = false;
 cat.add(sleepSign);
 scene.add(cat);
 let catRelaxation: CatRelaxation | undefined;
+let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 function createRat(color: string) {
@@ -159,8 +160,6 @@ function setPositionTarget(mesh: THREE.Group, x: number, y: number, z: number) {
 }
 const cameraTarget = new THREE.Vector3();
 let catHeight = 0;
-let sleepJump = 1;
-let wasSleeping = false;
 let lastFrame = 0;
 renderer.setAnimationLoop((time) => {
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
@@ -168,16 +167,14 @@ renderer.setAnimationLoop((time) => {
   const smoothing = 1 - Math.exp(-12 * dt);
   const catTarget = positionTargets.get(cat);
   const resting = catRelaxation?.phase === "rest";
-  const sleeping = resting && catRelaxation?.activity === "sleep";
-  if (sleeping !== wasSleeping) { sleepJump = 0; wasSleeping = sleeping; }
-  sleepJump = Math.min(1, sleepJump + dt / .6);
+  const sleeping = resting && catRelaxation?.activity === "sleep" && !catAirborne;
   if (catTarget) {
     cat.position.x += (catTarget.x - cat.position.x) * smoothing;
     cat.position.z += (catTarget.z - cat.position.z) * smoothing;
     catHeight += (catTarget.y - catHeight) * smoothing;
-    cat.position.y = catHeight + Math.sin(Math.PI * sleepJump) * .5;
+    cat.position.y = catHeight;
   }
-  sleepSign.visible = sleeping && sleepJump === 1;
+  sleepSign.visible = sleeping;
   const height = sleeping ? .65 : 1;
   cat.scale.y += (height - cat.scale.y) * smoothing;
   const tilt = resting && catRelaxation?.activity === "drink" ? .15 + Math.sin(time / 180) * .05 : 0;
@@ -333,13 +330,13 @@ async function connect() {
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
     let selectedAnswer: HTMLButtonElement | undefined;
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
-    room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "fireplace" }) => {
+    room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "cage" | "fireplace" | "sofa" }) => {
       started = state !== null;
       if (started) sendColor(selectedColor);
       spawn = state === null ? spawnPlayer : undefined;
       status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
       gameHint.hidden = state !== null && state !== "roof";
-      gameHint.textContent = state === "roof" ? surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "Tap or click to start";
+      gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa" : surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "Tap or click to start";
       ownRatState = state ?? undefined;
       ownRoofHeight = y;
     });
@@ -432,13 +429,12 @@ async function connect() {
     });
     room.onMessage("world", ({ rats, cat: catState }: World) => {
       catRelaxation = catState.relax;
+      catAirborne = catState.jumpProgress !== undefined;
       const resting = catRelaxation?.phase === "rest";
-      const sleeping = resting && catRelaxation?.activity === "sleep";
-      const bed = CAT_ITEMS.find((item) => item.type === "cat-bed")!;
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
-      if (resting && catRelaxation?.activity !== "walk") cat.rotation.y = Math.PI;
+      if (resting && !catAirborne && catRelaxation?.activity !== "walk") cat.rotation.y = Math.PI;
       else if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
-      setPositionTarget(cat, sleeping ? bed.x : catState.x, sleeping ? .8 : 0, sleeping ? bed.z : catState.z);
+      setPositionTarget(cat, catState.x, catState.y, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
@@ -456,7 +452,7 @@ async function connect() {
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
         } else if (rat.state === "carried") {
           cagedMovement.delete(rat.id);
-          setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
+          setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, catState.y + .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
           cagedMovement.delete(rat.id);
@@ -470,7 +466,7 @@ async function connect() {
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? rat.surface === "sofa" ? "Sofa bonus! The cat can jump up here." : rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
         }
       }
       if (pointerTarget) sendMove();

@@ -4,9 +4,10 @@ import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 export { CAGE } from "../shared/level";
 
-type Surface = "cage" | "fireplace";
-export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; surface?: Surface; jumpEndSurface?: Surface; jumpStartY?: number; jumpEndY?: number; jumpDuration?: number };
-export type Cat = { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation };
+type Surface = "cage" | "fireplace" | "sofa";
+type Jump = { jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; jumpEndSurface?: Surface; jumpStartY?: number; jumpEndY?: number };
+export type Rat = Jump & { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; surface?: Surface };
+export type Cat = Jump & { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation; surface?: Surface };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
@@ -14,12 +15,15 @@ const CAGED_MULTIPLIER = 7;
 const SAFE_SURFACE_MULTIPLIER = 3;
 export const FIREPLACE_HEIGHT = 3.25;
 const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
+const sofa = CAT_ITEMS.find((item) => item.type === "sofa")!;
+export const SOFA_HEIGHT = .8;
 const raisedSurfaces = [
   { ...CAGE, width: 4.4, depth: 4.4, surface: "cage", height: 2 },
   { ...fireplace, surface: "fireplace", height: FIREPLACE_HEIGHT },
+  { ...sofa, surface: "sofa", height: SOFA_HEIGHT },
 ] as const;
-const MILK_BOWL_MULTIPLIER = 670;
-const MILK_BOWL_PURSUIT_SPEED_MULTIPLIER = 2;
+const HIGH_RISK_MULTIPLIER = 670;
+const HIGH_RISK_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
 const milkBowl = CAT_ITEMS.find((item) => item.type === "milk-bowl")!;
 
@@ -34,22 +38,62 @@ export function isRatOnFloor(rat: Rat) {
   return rat.state === "free";
 }
 
-export function ratHeight(rat: Rat) {
-  if (rat.state === "roof") return raisedSurfaces.find((item) => item.surface === (rat.surface ?? "cage"))!.height;
-  if (rat.state !== "jumping") return 0;
-  const progress = rat.jumpProgress ?? 0;
-  return (rat.jumpStartY ?? 2) * (1 - progress) + (rat.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
+function jumpHeight(jump: Jump) {
+  const progress = jump.jumpProgress ?? 0;
+  return (jump.jumpStartY ?? 2) * (1 - progress) + (jump.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
 }
 
-function startJump(rat: Rat, end: { x: number; z: number }, endSurface?: Surface) {
-  rat.jumpStartY = ratHeight(rat);
-  rat.jumpEndY = raisedSurfaces.find((item) => item.surface === endSurface)?.height ?? 0;
-  rat.jumpDuration = .4;
-  rat.jumpStart = { x: rat.x, z: rat.z };
-  rat.jumpEnd = end;
-  rat.jumpEndSurface = endSurface;
-  rat.jumpProgress = 0;
-  rat.state = "jumping";
+export function ratHeight(rat: Rat) {
+  if (rat.state === "roof") return raisedSurfaces.find((item) => item.surface === (rat.surface ?? "cage"))!.height;
+  return rat.state === "jumping" ? jumpHeight(rat) : 0;
+}
+
+export function catHeight(cat: Cat) {
+  return cat.jumpProgress !== undefined ? jumpHeight(cat) : cat.surface === "sofa" ? SOFA_HEIGHT : 0;
+}
+
+function startJump(character: Rat | Cat, end: { x: number; z: number }, endSurface?: Surface) {
+  character.jumpStartY = "state" in character ? ratHeight(character) : catHeight(character);
+  character.jumpEndY = raisedSurfaces.find((item) => item.surface === endSurface)?.height ?? 0;
+  character.jumpStart = { x: character.x, z: character.z };
+  character.jumpEnd = end;
+  character.jumpEndSurface = endSurface;
+  character.jumpProgress = 0;
+  if ("state" in character) character.state = "jumping";
+}
+
+function advanceJump(character: Rat | Cat, dt: number) {
+  character.jumpProgress = Math.min(1, (character.jumpProgress ?? 0) + dt / .4);
+  if (character.jumpProgress > 1 - 1e-9) character.jumpProgress = 1;
+  if (character.jumpStart && character.jumpEnd) {
+    character.x = character.jumpStart.x + (character.jumpEnd.x - character.jumpStart.x) * character.jumpProgress;
+    character.z = character.jumpStart.z + (character.jumpEnd.z - character.jumpStart.z) * character.jumpProgress;
+  }
+  if (character.jumpProgress === 1) {
+    if ("state" in character) character.state = character.jumpEndSurface ? "roof" : "free";
+    character.surface = character.jumpEndSurface;
+    delete character.jumpProgress; delete character.jumpStart; delete character.jumpEnd;
+    delete character.jumpEndSurface; delete character.jumpStartY; delete character.jumpEndY;
+  }
+}
+
+function isOnSofa(rat: Rat) {
+  return rat.state === "roof" && rat.surface === "sofa";
+}
+
+export function releaseCarriedRat(rat: Rat, cat: Cat) {
+  if (cat.jumpProgress !== undefined) {
+    rat.state = "jumping";
+    rat.surface = cat.surface;
+    rat.jumpProgress = cat.jumpProgress;
+    rat.jumpStart = cat.jumpStart && { ...cat.jumpStart };
+    rat.jumpEnd = cat.jumpEnd && { ...cat.jumpEnd };
+    rat.jumpStartY = cat.jumpStartY; rat.jumpEndY = cat.jumpEndY;
+    rat.jumpEndSurface = cat.jumpEndSurface;
+  } else {
+    rat.state = cat.surface === "sofa" ? "roof" : "free";
+    rat.surface = cat.surface;
+  }
 }
 
 export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>) {
@@ -57,7 +101,7 @@ export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>) {
   for (let index = 0; index < 10; index++) {
     const x = CAGE.x + (index % 4 - 1.5) * .85;
     const z = CAGE.z + (Math.floor(index / 4) - 1) * 1.1;
-    if (!occupied.has(`${x},${z}`)) { rat.x = x; rat.z = z; rat.state = "roof"; return; }
+    if (!occupied.has(`${x},${z}`)) { rat.x = x; rat.z = z; rat.state = "roof"; rat.surface = "cage"; return; }
   }
 }
 
@@ -68,23 +112,13 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
 
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
-    if (isRatOnFloor(rat)) rat.score += SCORE_RATE * (isNearMilkBowl(rat) ? MILK_BOWL_MULTIPLIER : FREE_MULTIPLIER) * dt;
+    if (isRatOnFloor(rat) || isOnSofa(rat)) rat.score += SCORE_RATE * (isOnSofa(rat) || isNearMilkBowl(rat) ? HIGH_RISK_MULTIPLIER : FREE_MULTIPLIER) * dt;
     else if (rat.state === "caged" || rat.state === "roof") {
       const multiplier = rat.state === "caged" ? CAGED_MULTIPLIER : SAFE_SURFACE_MULTIPLIER;
       rat.score = Math.max(0, rat.score - SCORE_RATE * multiplier * dt);
     }
     if (rat.state === "jumping") {
-      rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / (rat.jumpDuration ?? .8));
-      if (rat.jumpStart && rat.jumpEnd) {
-        rat.x = rat.jumpStart.x + (rat.jumpEnd.x - rat.jumpStart.x) * rat.jumpProgress;
-        rat.z = rat.jumpStart.z + (rat.jumpEnd.z - rat.jumpStart.z) * rat.jumpProgress;
-      }
-      if (rat.jumpProgress === 1) {
-        rat.state = rat.jumpEndSurface ? "roof" : "free";
-        rat.surface = rat.jumpEndSurface;
-        delete rat.jumpProgress; delete rat.jumpStart; delete rat.jumpEnd;
-        delete rat.jumpEndSurface; delete rat.jumpStartY; delete rat.jumpEndY; delete rat.jumpDuration;
-      }
+      advanceJump(rat, dt);
       continue;
     }
     if (!isRatOnFloor(rat) && rat.state !== "roof") continue;
@@ -143,34 +177,74 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
 
   let carried = cat.carrying ? rats.get(cat.carrying) : undefined;
   if (cat.carrying && !carried) cat.carrying = null;
+  if (cat.jumpProgress !== undefined) {
+    advanceJump(cat, dt);
+    if (carried) { carried.x = cat.x; carried.z = cat.z; }
+    return;
+  }
+  if (!carried && cat.relax?.phase === "rest" && (cat.relax.activity === "sleep" || cat.relax.activity === "drink")) {
+    relaxCat(cat, dt);
+    return;
+  }
   const cageX = cat.x - CAGE.x, cageZ = cat.z - CAGE.z;
   const cageDistance = Math.max(Math.abs(cageX), Math.abs(cageZ));
   const cageTarget = cageDistance > 0
     ? { x: CAGE.x + cageX / cageDistance * 3.2, z: CAGE.z + cageZ / cageDistance * 3.2 }
     : { x: CAGE.x + 3.2, z: CAGE.z };
-  const target = carried ? cageTarget : [...rats.values()]
-    .filter(isRatOnFloor)
-    .sort((a, b) => Number(isNearMilkBowl(b)) - Number(isNearMilkBowl(a))
-      || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
-  if (!target) { relaxCat(cat, dt); return; }
+  const candidates = [...rats.values()].filter((rat) => isRatOnFloor(rat) || isOnSofa(rat));
+  const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat));
+  const pursued = carried ? undefined : candidates.sort((a, b) => priority(b) - priority(a)
+    || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
+  const target = carried ? cageTarget : pursued;
+  if (cat.surface === "sofa" && (carried || !pursued || !isOnSofa(pursued))) {
+    if (target) delete cat.relax;
+    const clearanceX = sofa.width / 2 + CAT_RADIUS + .1;
+    const clearanceZ = sofa.depth / 2 + CAT_RADIUS + .1;
+    const exit = [
+      { x: sofa.x - clearanceX, z: cat.z }, { x: sofa.x + clearanceX, z: cat.z },
+      { x: cat.x, z: sofa.z - clearanceZ }, { x: cat.x, z: sofa.z + clearanceZ },
+    ].filter((point) => Math.abs(point.x) <= RAT_LIMIT_X && Math.abs(point.z) <= RAT_LIMIT_Z && !isBlocked(point, OBSTACLES, CAT_RADIUS))
+      .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
+    if (exit) startJump(cat, exit);
+    return;
+  }
+  if (!target) {
+    relaxCat(cat, dt);
+    if (cat.relax?.phase === "rest" && cat.relax.activity === "sleep") startJump(cat, { x: sofa.x, z: sofa.z }, "sofa");
+    return;
+  }
   delete cat.relax;
-  const destination = nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
+  const onSofa = cat.surface === "sofa";
+  const destination = onSofa ? target : nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
   if (!destination) return;
-  const waypoint = nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
+  const waypoint = onSofa ? destination : nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
   if (!waypoint) return;
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
   cat.speed += .15 * dt;
-  const pursuitMultiplier = !carried && isNearMilkBowl(target) ? MILK_BOWL_PURSUIT_SPEED_MULTIPLIER : 1;
+  const pursuitMultiplier = candidates.some(isOnSofa) || (pursued && isNearMilkBowl(pursued)) ? HIGH_RISK_PURSUIT_SPEED_MULTIPLIER : 1;
   const step = Math.min(distance, cat.speed * pursuitMultiplier * dt);
   if (distance > 0) {
-    const next = moveWithCollisions(cat, x / distance * step, z / distance * step, OBSTACLES, CAT_RADIUS);
+    const next = onSofa
+      ? { x: Math.max(sofa.x - sofa.width / 2 + .1, Math.min(sofa.x + sofa.width / 2 - .1, cat.x + x / distance * step)),
+          z: Math.max(sofa.z - sofa.depth / 2 + .1, Math.min(sofa.z + sofa.depth / 2 - .1, cat.z + z / distance * step)) }
+      : moveWithCollisions(cat, x / distance * step, z / distance * step, OBSTACLES, CAT_RADIUS);
     cat.x = next.x; cat.z = next.z;
   }
+  if (!onSofa && pursued && isOnSofa(pursued)) {
+    if (Math.hypot(destination.x - cat.x, destination.z - cat.z) <= .1) {
+      startJump(cat, {
+        x: Math.max(sofa.x - sofa.width / 2 + .1, Math.min(sofa.x + sofa.width / 2 - .1, pursued.x)),
+        z: Math.max(sofa.z - sofa.depth / 2 + .1, Math.min(sofa.z + sofa.depth / 2 - .1, pursued.z)),
+      }, "sofa");
+    }
+    return;
+  }
   const targetDistance = Math.hypot(target.x - cat.x, target.z - cat.z);
-  if (!carried && targetDistance <= .75 && nextWaypoint(cat, target, OBSTACLES, 0) === target) {
-    carried = target as Rat;
+  if (pursued && targetDistance <= .75 && (onSofa || nextWaypoint(cat, target, OBSTACLES, 0) === target)) {
+    carried = pursued;
     carried.state = "carried";
+    delete carried.surface;
     carried.dx = carried.dz = carried.vx = carried.vz = 0;
     cat.carrying = carried.id;
   }

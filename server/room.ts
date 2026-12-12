@@ -1,5 +1,5 @@
 import { Room, Client } from "colyseus";
-import { CAT_START_SPEED, placeRatOnRoof, ratHeight, removeRat, updateGame, type Rat, type Cat } from "./game";
+import { CAT_START_SPEED, catHeight, placeRatOnRoof, ratHeight, releaseCarriedRat, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
 import { OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
@@ -18,7 +18,7 @@ export class GameRoom extends Room {
       client.send("resume", { state: rat?.state ?? null, y: rat ? ratHeight(rat) : 0, surface: rat?.surface });
       const puzzles = this.puzzles.get(client.sessionId);
       if (rat?.state === "caged" && puzzles) client.send("puzzle", { result: "start", question: puzzles.view() });
-      else if (rat?.state === "roof" && rat.surface !== "fireplace") client.send("puzzle", { result: "escaped" });
+      else if (rat?.state === "roof" && (!rat.surface || rat.surface === "cage")) client.send("puzzle", { result: "escaped" });
     });
     this.onMessage("reset", (client) => {
       this.removePlayer(client.sessionId);
@@ -74,7 +74,7 @@ export class GameRoom extends Room {
         const { id, name, color, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
         return { id, name, color, x, z, y: ratHeight(rat), state, surface, score: Math.floor(score), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
-      }), cat: this.cat });
+      }), cat: { ...this.cat, y: catHeight(this.cat) } });
     }, 50);
   }
 
@@ -86,7 +86,7 @@ export class GameRoom extends Room {
       this.disconnected.set(client.sessionId, rat);
       removeRat(this.rats, this.cat, client.sessionId);
       rat.dx = rat.dz = rat.vx = rat.vz = 0;
-      if (rat.state === "carried") rat.state = "free";
+      if (rat.state === "carried") releaseCarriedRat(rat, this.cat);
     }
     this.allowReconnection(client, 120).catch(() => {});
   }
