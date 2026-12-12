@@ -9,8 +9,13 @@ export const CAT_ITEMS = [
   { type: "sofa", x: 10, z: 5, width: 4, depth: 2.4 },
 ] as const;
 export const INTERIOR_WALLS = [
+  // Two sheltered corners and a separate eastern divider leave wide paths around them.
   { x: -7, z: -5, width: .3, depth: 8 },
+  { x: -11.1, z: -9, width: 7.8, depth: .3 },
+  { x: -15.15, z: -6, width: .3, depth: 6 },
   { x: 4, z: 13, width: 10, depth: .3 },
+  { x: 9, z: 15.6, width: .3, depth: 4.8 },
+  { x: 15, z: -3, width: 8, depth: .3 },
 ] as const;
 const noClearance = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 const frontAndSides = { minX: 2, maxX: 2, minZ: 0, maxZ: 2 };
