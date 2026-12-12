@@ -14,7 +14,7 @@ function ratAt(x: number, z: number): Rat {
   return { id: "rat", name: "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, state: "free", score: 123 };
 }
 
-test("a rat running into the child is carried to the cage roof without losing score", () => {
+for (const [random, expectedSurface] of [[0, "cage"], [.999, "fireplace"]] as const) test(`a child carries a rat to the chosen ${expectedSurface} without losing score`, () => {
   const level = openLevel();
   const kid = { ...createKid(level), x: -10, z: 10 };
   const rat = ratAt(-11.5, 10);
@@ -25,16 +25,22 @@ test("a rat running into the child is carried to the cage roof without losing sc
   updateKid(kid, rats, cat, previous, .05, level);
   assert.equal(kid.carrying, rat.id);
   assert.equal(rat.state, "carried");
-  for (let i = 0; i < 500 && rat.state === "carried"; i++) {
-    const before = contactPositions(rats, cat);
-    updateGame(rats, cat, .05, level);
-    updateKid(kid, rats, cat, before, .05, level);
-  }
+  const originalRandom = Math.random;
+  try {
+    Math.random = () => random;
+    for (let i = 0; i < 1000 && rat.state === "carried"; i++) {
+      const before = contactPositions(rats, cat);
+      updateGame(rats, cat, .05, level);
+      updateKid(kid, rats, cat, before, .05, level);
+    }
+  } finally { Math.random = originalRandom; }
   assert.equal(kid.carrying, null);
   assert.equal(rat.state, "roof");
-  assert.equal(rat.surface, "cage");
+  assert.equal(rat.surface, expectedSurface);
   assert.equal(rat.score, 123);
-  assert.ok(Math.abs(rat.x - level.cage.x) < 2.2 && Math.abs(rat.z - level.cage.z) < 2.2);
+  const surface = expectedSurface === "cage" ? level.cage : level.fireplace;
+  assert.ok(Math.abs(rat.x - surface.x) < surface.width / 2 && Math.abs(rat.z - surface.z) < surface.depth / 2);
+  if (expectedSurface === "fireplace") assert.equal(rat.surfaceId, surface.id);
 });
 
 test("the child does not collect a stationary rat or a rat on a raised surface", () => {
