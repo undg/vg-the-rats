@@ -58,6 +58,22 @@ test("diagonal grid edges cannot cut between radius-expanded obstacle corners", 
   assert.equal(nextWaypoint({ x: -2, z: -2 }, { x: 2, z: 2 }, boxes, .3, bounds), undefined);
 });
 
+test("a wall joining both floor boundaries cannot be bypassed outside the room", () => {
+  const boxes = [{ minX: -.25, maxX: .25, minZ: -5, maxZ: 5 }];
+  const from = { x: -2, z: .13 }, to = { x: 2, z: .27 };
+  const bounds = { minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
+  assert.equal(nextWaypoint(from, to, boxes, .6, bounds), undefined);
+  // Without room limits the same geometry is an isolated wall with open ends.
+  assert.ok(nextWaypoint(from, to, boxes, .6));
+});
+
+test("a wall touching one floor boundary is bypassed only through its open end", () => {
+  const boxes = [{ minX: -.25, maxX: .25, minZ: -5, maxZ: 2 }];
+  const bounds = { minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
+  const points = route({ x: -2.13, z: -.17 }, { x: 2.27, z: -.23 }, boxes, .6, bounds);
+  assert.ok(points.some((point) => point.z >= 2.6));
+});
+
 test("blocked endpoints and endpoints outside floor bounds have no route", () => {
   const boxes = [{ minX: -1, maxX: 1, minZ: -1, maxZ: 1 }];
   const bounds = { minX: -4, maxX: 4, minZ: -4, maxZ: 4 };
