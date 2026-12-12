@@ -12,6 +12,7 @@ import { openDesigner } from "./designer";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { createLevelObjects } from "./cat-items";
 import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
+import { joystickMovement } from "./joystick";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { createLeaderboard } from "./leaderboard";
@@ -22,7 +23,7 @@ type ChildState = { x: number; z: number; carrying: string | null; playing: bool
 type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><div id="colors"></div><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><div id="colors"></div><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button to steer toward a point. Drag the joystick to move on touch devices.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
 const requestedLevel = Number(new URLSearchParams(location.search).get("level") ?? 1);
 const levelSlot = Number.isInteger(requestedLevel) && requestedLevel >= 1 && requestedLevel <= LEVEL_SLOT_COUNT ? requestedLevel : 1;
 const levelList = document.createElement("div");
@@ -546,6 +547,38 @@ renderer.setAnimationLoop((time) => {
   renderer.render(scene, camera);
 });
 
+const touchControls = document.createElement("select");
+touchControls.id = "touch-controls";
+touchControls.add(new Option("Floating joystick", "joystick"));
+touchControls.add(new Option("Touch to steer", "pointer"));
+touchControls.value = localStorage.getItem("touch-controls") === "pointer" ? "pointer" : "joystick";
+const touchLabel = document.createElement("label");
+touchLabel.htmlFor = touchControls.id;
+touchLabel.textContent = "Touch controls";
+zoom.after(touchLabel, touchControls);
+touchControls.addEventListener("change", () => {
+  localStorage.setItem("touch-controls", touchControls.value);
+  activePointer = undefined;
+  pointerTarget = undefined;
+  pointerScreen = undefined;
+  hideJoystick();
+  sendMove();
+});
+const joystick = document.createElement("div");
+joystick.className = "joystick";
+joystick.hidden = true;
+joystick.setAttribute("aria-hidden", "true");
+const joystickKnob = document.createElement("div");
+joystickKnob.className = "joystick-knob";
+joystick.append(joystickKnob);
+app.append(joystick);
+let joystickOrigin: { x: number; y: number } | undefined;
+let joystickDirection = { x: 0, z: 0 };
+function hideJoystick() {
+  joystickOrigin = undefined;
+  joystickDirection = { x: 0, z: 0 };
+  joystick.hidden = true;
+}
 let pointerTarget: THREE.Vector3 | undefined;
 let pointerScreen: { clientX: number; clientY: number } | undefined;
 let ownRat: THREE.Group | undefined;
@@ -556,7 +589,9 @@ let started = false;
 let sendMoveWith = (_x: number, _z: number) => {};
 function sendMove() {
   let x = 0, z = 0;
-  if (pointerTarget && ownRat) {
+  if (joystickOrigin) {
+    ({ x, z } = joystickDirection);
+  } else if (pointerTarget && ownRat) {
     x = pointerTarget.x - ownRat.position.x;
     z = pointerTarget.z - ownRat.position.z;
     const distance = Math.hypot(x, z);
@@ -569,7 +604,7 @@ function sendMove() {
   }
   sendMoveWith(x, z);
 }
-window.addEventListener("blur", () => { activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; touches.clear(); pinch = undefined; pinching = false; sendMove(); });
+window.addEventListener("blur", () => { activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; touches.clear(); pinch = undefined; pinching = false; hideJoystick(); sendMove(); });
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let activePointer: number | undefined;
@@ -593,6 +628,13 @@ function pointOnFloor(event: { clientX: number; clientY: number }) {
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
 function steer(event: PointerEvent) {
+  if (joystickOrigin) {
+    const movement = joystickMovement(event.clientX - joystickOrigin.x, event.clientY - joystickOrigin.y);
+    joystickDirection = movement;
+    joystickKnob.style.transform = `translate(${movement.knobX}px, ${movement.knobY}px)`;
+    sendMove();
+    return;
+  }
   pointerScreen = { clientX: event.clientX, clientY: event.clientY };
   pointerTarget = pointOnFloor(pointerScreen);
   sendMove();
@@ -602,6 +644,7 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
     renderer.domElement.setPointerCapture(event.pointerId);
     if (touches.size >= 2) {
+      hideJoystick();
       pinching = true;
       if (touches.size === 2) pinch = { distance: touchDistance(), level: Number(zoom.value) };
       activePointer = undefined;
@@ -616,6 +659,12 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   if (!started || gamePaused) return;
   gameHint.hidden = true;
   activePointer = event.pointerId;
+  if (event.pointerType === "touch" && touchControls.value === "joystick") {
+    joystickOrigin = { x: event.clientX, y: event.clientY };
+    joystick.style.left = `${event.clientX}px`;
+    joystick.style.top = `${event.clientY}px`;
+    joystick.hidden = false;
+  }
   renderer.domElement.setPointerCapture(event.pointerId);
   steer(event);
 });
@@ -636,6 +685,7 @@ function stopPointer(event: PointerEvent) {
     return;
   }
   if (event.pointerId !== activePointer) return;
+  hideJoystick();
   activePointer = undefined;
   pointerTarget = undefined;
   pointerScreen = undefined;
@@ -681,6 +731,7 @@ async function connect() {
       document.body.classList.toggle("game-paused", gamePaused);
       restart.disabled = gamePaused;
       if (editor) {
+        hideJoystick();
         activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined;
         clearTimeout(answerTimer); selectedAnswer = undefined;
       } else if (wasPaused) room.send("resume");
@@ -695,6 +746,7 @@ async function connect() {
       ownRoofHeight = y;
     });
     room.onDrop(() => {
+      hideJoystick();
       clearTimeout(answerTimer);
       selectedAnswer = undefined;
       activePointer = undefined;
@@ -711,6 +763,7 @@ async function connect() {
       room.send("reset");
     });
     room.onMessage("reset", () => {
+      hideJoystick();
       clearTimeout(answerTimer);
       selectedAnswer = undefined;
       restart.disabled = gamePaused;
@@ -851,7 +904,7 @@ async function connect() {
       updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColors = () => {}; });
+    room.onLeave(() => { hideJoystick(); activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColors = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }
