@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { DEFAULT_WALL_LENGTH, WALL_THICKNESS } from "../shared/level";
 
-export const INTERIOR_WALL = { length: 4, height: 2.6, thickness: .3 } as const;
+export const INTERIOR_WALL = { length: DEFAULT_WALL_LENGTH, height: 2.6, thickness: WALL_THICKNESS } as const;
 
 export function createInteriorWallSegment(length: number = INTERIOR_WALL.length) {
   if (!Number.isFinite(length) || length <= 0) throw new RangeError("Wall length must be finite and positive");

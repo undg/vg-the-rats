@@ -3,7 +3,11 @@ import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
 import { createSofa } from "./sofa";
 import { createInteriorWallSegment } from "./interior-wall";
 import { createCage } from "./cage";
-import type { LevelDesign } from "../shared/level-design";
+import type { LevelDesign, LevelObject } from "../shared/level-design";
+import { levelFootprints } from "../shared/level-geometry";
+import { wallRatSegments, wallTunnelOpenings } from "../shared/rat-obstacles";
+import type { CollisionBox } from "../shared/collision";
+import { createTable, createChair, createCardboardBox, createLowShelf, createRatTunnel } from "./rat-furniture";
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color });
 const bowlMaterial = material(0x5f9fb9);
@@ -61,18 +65,43 @@ function createFireplace() {
   return group;
 }
 
-const factories: Record<(typeof CAT_ITEMS)[number]["type"], () => THREE.Group> = {
+const factories: Record<Exclude<LevelObject["type"], "cat" | "cage" | "wall">, () => THREE.Group> = {
   "milk-bowl": createMilkBowl,
   "cat-bed": createCatBed,
   fireplace: createFireplace,
   sofa: createSofa,
+  table: createTable,
+  chair: createChair,
+  "cardboard-box": createCardboardBox,
+  "low-shelf": createLowShelf,
+  "rat-tunnel": createRatTunnel,
 };
+
+function createWallWithTunnels(object: LevelObject, design: LevelDesign, footprint: CollisionBox) {
+  const openings = wallTunnelOpenings(footprint, design);
+  if (!openings.length) return createInteriorWallSegment(object.length!);
+  const group = new THREE.Group();
+  group.name = "interior-wall";
+  const plaster = material(0xedd8ac);
+  const angle = object.rotation * Math.PI / 180;
+  const cosine = Math.round(Math.cos(angle)), sine = Math.round(Math.sin(angle));
+  const rotated = object.rotation === 90 || object.rotation === 270;
+  const piece = (rect: CollisionBox, bottom: number, height: number) => {
+    const x = (rect.minX + rect.maxX) / 2 - object.x, z = (rect.minZ + rect.maxZ) / 2 - object.z;
+    const width = rect.maxX - rect.minX, depth = rect.maxZ - rect.minZ;
+    box(group, [rotated ? depth : width, height, rotated ? width : depth], [cosine * x - sine * z, bottom + height / 2, sine * x + cosine * z], plaster);
+  };
+  for (const segment of wallRatSegments(footprint, design)) piece(segment, 0, 2.6);
+  for (const opening of openings) piece(opening, 1.2, 1.4);
+  return group;
+}
 
 export function createLevelObjects(design: LevelDesign) {
   const items = new THREE.Group();
+  const footprints = levelFootprints(design);
   for (const object of design.objects) {
     if (object.type === "cat") continue;
-    const mesh = object.type === "cage" ? createCage() : object.type === "wall" ? createInteriorWallSegment(object.length!) : factories[object.type]();
+    const mesh = object.type === "cage" ? createCage() : object.type === "wall" ? createWallWithTunnels(object, design, footprints.find((item) => item.id === object.id)!) : factories[object.type]();
     mesh.position.set(object.x, 0, object.z);
     mesh.rotation.y = object.rotation * Math.PI / 180;
     items.add(mesh);

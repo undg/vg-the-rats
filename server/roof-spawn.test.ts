@@ -77,13 +77,13 @@ test("roof reconnect reserves its slot, profile changes cannot teleport, and res
   try {
     room = await client.joinOrCreate("game", { name: " Saved name ", color: "#ad7fd4" });
     room.onMessage("world", () => {});
-    second = await client.joinById(room.roomId, { name: 123, color: "#000000" });
+    second = await client.joinById(room.roomId, { name: 123, color: "#123456" });
     second.onMessage("world", () => {});
     const id = room.sessionId, token = room.reconnectionToken;
     const before = await nextRat(room, id);
     const defaultProfile = await nextRat(second, second.sessionId);
     assert.equal(defaultProfile.name, "Rat");
-    assert.notEqual(defaultProfile.color, "#000000");
+    assert.notEqual(defaultProfile.color, "#123456");
     assert.equal(before.name, "Saved name");
     assert.equal(before.color, "#ad7fd4");
     room.reconnection.enabled = false;
@@ -103,7 +103,7 @@ test("roof reconnect reserves its slot, profile changes cannot teleport, and res
     assert.deepEqual([after.x, after.z, after.score, after.name, after.color], [before.x, before.z, before.score, before.name, before.color]);
     const name = "A very long optional saved player name";
     const changed = nextRat(returned, id, (rat) => rat.name === name.slice(0, 20));
-    returned.send("profile", { name, color: "#000000", x: 18, z: 14, state: "free", score: 999 });
+    returned.send("profile", { name, color: "#123456", x: 18, z: 14, state: "free", score: 999 });
     const profile = await changed;
     assert.equal(profile.state, "roof");
     assert.equal(profile.color, before.color);

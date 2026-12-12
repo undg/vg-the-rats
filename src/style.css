@@ -53,3 +53,6 @@ button { cursor: pointer; background: #f4bf62; }
 .designer aside { flex: 0 0 10rem; overflow-y: auto; }
 .designer aside button { display: block; margin: .35rem 0; width: 100%; min-height: 44px; }
 @media (max-width: 600px) { .designer-body { flex-direction: column; overflow-y: auto; } .designer canvas { width: 100%; flex: 0 0 auto; } .designer aside { flex: 0 0 auto; } .designer aside button { display: inline-block; width: auto; } }
+
+#edit-freeze:not([hidden]) { position: fixed; z-index: 4; top: 4.25rem; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 2rem); padding: .75rem 1rem; border-radius: 10px; background: #222e; text-align: center; pointer-events: none; }
+.game-paused #puzzle { pointer-events: none; opacity: .65; }

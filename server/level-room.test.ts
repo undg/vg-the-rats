@@ -9,15 +9,15 @@ import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
 import { GameRoom } from "./room";
-import { levelSaved } from "./levels";
+import { levelEdits } from "./levels";
 import { levelApi } from "./level-api";
 import { LevelStore } from "./level-store";
 import { defaultLevelDesign } from "../shared/level-design";
 
-test("a saved level resets its own players at the new cage without resetting other levels", { timeout: 10000 }, async () => {
+test("editing freezes one level and finishing applies the saved layout once", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "cat-level-room-"));
   const app = express();
-  app.use("/api/levels", levelApi(new LevelStore(directory), levelSaved));
+  app.use("/api/levels", levelApi(new LevelStore(directory), levelEdits));
   const http = createServer(app);
   const server = new Server({ transport: new WebSocketTransport({ server: http }) });
   server.define("game", GameRoom).filterBy(["level"]);
@@ -36,16 +36,40 @@ test("a saved level resets its own players at the new cage without resetting oth
     second.onMessage("world", () => {});
     const design = defaultLevelDesign();
     Object.assign(design.objects.find((object) => object.type === "cage")!, { x: 8, z: 6 });
-    const updated = new Promise<void>((resolve) => first.onMessage("level", ({ revision }: { revision: number }) => { if (revision === 1) resolve(); }));
-    const reset = new Promise<void>((resolve) => first.onMessage("reset", resolve));
+    const updated = new Promise<void>((resolve) => first.onMessage("level", ({ revision }: { revision: number }) => { if (revision === 2) resolve(); }));
+    let resetCount = 0;
+    const reset = new Promise<void>((resolve) => first.onMessage("reset", () => { resetCount++; resolve(); }));
     const world = new Promise<void>((resolve) => first.onMessage("world", ({ rats }: { rats: { id: string; x: number; z: number; score: number; state: string }[] }) => {
       const rat = rats.find((item) => item.id === first.sessionId);
-      if (rat?.state === "roof" && Math.abs(rat.x - (8 - 1.275)) < .001 && Math.abs(rat.z - 4.9) < .001 && rat.score === 0) resolve();
+      if (rat?.state === "roof" && Math.abs(rat.x - (9 - 1.275)) < .001 && Math.abs(rat.z - 4.9) < .001 && rat.score === 0) resolve();
     }));
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/levels/7`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: 0, design }) });
+    const url = `http://127.0.0.1:${address.port}/api/levels/7`;
+    const paused = new Promise<void>((resolve) => first.onMessage("editing", ({ editor }: { editor: string | null }) => { if (editor === "Bartek") resolve(); }));
+    const begin = await fetch(`${url}/edit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Bartek" }) });
+    const { token } = await begin.json() as { token: string };
+    await paused;
+    const frozen = await new Promise<{ x: number; z: number; score: number }>((resolve) => first.onMessage("world", ({ rats }: { rats: { id: string; x: number; z: number; score: number }[] }) => { const rat = rats.find((item) => item.id === first.sessionId); if (rat) resolve(rat); }));
+    first.send("move", { x: 1, z: 0 });
+    first.send("reset");
+    const stillFrozen = await new Promise<{ x: number; z: number; score: number }>((resolve) => first.onMessage("world", ({ rats }: { rats: { id: string; x: number; z: number; score: number }[] }) => { const rat = rats.find((item) => item.id === first.sessionId); if (rat) resolve(rat); }));
+    assert.deepEqual([stillFrozen.x, stillFrozen.z, stillFrozen.score], [frozen.x, frozen.z, frozen.score]);
+    const response = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: 0, design, token }) });
     assert.equal(response.status, 200);
+    design.objects.find((object) => object.type === "cage")!.x = 9;
+    const secondSave = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: 1, design, token }) });
+    assert.equal(secondSave.status, 200);
+    assert.equal(resetCount, 0);
+    const finished = await fetch(`${url}/edit`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+    assert.equal(finished.status, 204);
     await Promise.all([updated, reset, world]);
+    assert.equal(resetCount, 1);
     assert.equal(otherReset, false);
+    const secondBegin = await fetch(`${url}/edit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Paola" }) });
+    const secondToken = (await secondBegin.json() as { token: string }).token;
+    const resumed = new Promise<void>((resolve) => first.onMessage("editing", ({ editor }: { editor: string | null }) => { if (editor === null) resolve(); }));
+    assert.equal((await fetch(`${url}/edit`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: secondToken }) })).status, 204);
+    await resumed;
+    assert.equal(resetCount, 1);
   } finally {
     await Promise.all(rooms.map((room) => room.leave()));
     await server.gracefullyShutdown(false);

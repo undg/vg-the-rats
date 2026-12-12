@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import * as THREE from "three";
 import { defaultLevelDesign } from "../shared/level-design";
+import { levelFootprints } from "../shared/level-geometry";
 import { createLevelObjects } from "./cat-items";
 
 test("level rendering uses object positions and rotations without rendering the cat marker", () => {
@@ -13,4 +15,35 @@ test("level rendering uses object positions and rotations without rendering the 
   assert.equal(group.children[index].position.x, 3);
   assert.equal(group.children[index].position.z, -4);
   assert.equal(group.children[index].rotation.y, Math.PI / 2);
+});
+
+test("new furniture models fit their rotated designer footprints", () => {
+  const design = defaultLevelDesign();
+  for (const type of ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const) {
+    design.objects.push({ id: type, type, x: -16, z: 12, rotation: 90 });
+  }
+  const scene = createLevelObjects(design);
+  scene.updateMatrixWorld(true);
+  const rendered = design.objects.filter((object) => object.type !== "cat");
+  for (const footprint of levelFootprints(design).filter((box) => ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"].includes(box.type))) {
+    const model = scene.children[rendered.findIndex((object) => object.id === footprint.id)];
+    const bounds = new THREE.Box3().setFromObject(model);
+    assert.ok(Math.abs(bounds.min.x - footprint.minX) < 1e-6, footprint.type);
+    assert.ok(Math.abs(bounds.max.x - footprint.maxX) < 1e-6, footprint.type);
+    assert.ok(Math.abs(bounds.min.z - footprint.minZ) < 1e-6, footprint.type);
+    assert.ok(Math.abs(bounds.max.z - footprint.maxZ) < 1e-6, footprint.type);
+  }
+});
+
+test("rendered wall has a low opening where a rotated tunnel crosses it", () => {
+  const design = defaultLevelDesign();
+  design.objects.push({ id: "test-wall", type: "wall", x: -16, z: 12, rotation: 0, length: 6 });
+  design.objects.push({ id: "test-tunnel", type: "rat-tunnel", x: -16, z: 12, rotation: 90 });
+  const scene = createLevelObjects(design);
+  scene.updateMatrixWorld(true);
+  const wall = scene.children[scene.children.length - 2];
+  const ray = (x: number, y: number) => new THREE.Raycaster(new THREE.Vector3(x, y, 10), new THREE.Vector3(0, 0, 1)).intersectObject(wall, true);
+  assert.equal(ray(-16, .5).length, 0);
+  assert.ok(ray(-16, 2).length > 0);
+  assert.ok(ray(-14, .5).length > 0);
 });

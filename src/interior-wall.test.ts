@@ -32,7 +32,7 @@ test("independent segments can join end to end or rotate into another direction"
   second.position.x = INTERIOR_WALL.length;
   const firstBounds = new Box3().setFromObject(first);
   const secondBounds = new Box3().setFromObject(second);
-  assert.equal(firstBounds.max.x, secondBounds.min.x);
+  assert.ok(Math.abs(firstBounds.max.x - secondBounds.min.x) < 1e-6);
 
   second.rotation.y = Math.PI / 2;
   const rotated = new Box3().setFromObject(second).getSize(new Vector3());

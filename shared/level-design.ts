@@ -1,8 +1,8 @@
-import { CAGE, CAT_ITEMS, INTERIOR_WALLS, LEVEL } from "./level";
+import { CAGE, CAT_ITEMS, INTERIOR_WALLS, LEVEL, WALL_THICKNESS } from "./level";
 
 export const LEVEL_SLOT_COUNT = 20;
 export const REQUIRED_OBJECT_TYPES = ["cage", "cat", "sofa", "fireplace", "milk-bowl"] as const;
-export const OPTIONAL_OBJECT_TYPES = ["cat-bed", "wall"] as const;
+export const OPTIONAL_OBJECT_TYPES = ["cat-bed", "wall", "table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const;
 export type LevelObjectType = typeof REQUIRED_OBJECT_TYPES[number] | typeof OPTIONAL_OBJECT_TYPES[number];
 export type Rotation = 0 | 90 | 180 | 270;
 export type LevelObject = { id: string; type: LevelObjectType; x: number; z: number; rotation: Rotation; length?: number };
@@ -31,7 +31,12 @@ export function parseLevelDesign(value: unknown): LevelDesign {
     if (typeof item.length === "number") object.length = item.length;
     return object;
   });
-  for (const type of REQUIRED_OBJECT_TYPES) if (counts.get(type) !== 1) throw new Error(`Level requires exactly one ${type}`);
+  for (const type of REQUIRED_OBJECT_TYPES) {
+    const count = counts.get(type) ?? 0;
+    if (type === "cage" || type === "cat") {
+      if (count !== 1) throw new Error(`Level requires exactly one ${type}`);
+    } else if (count < 1) throw new Error(`Level requires at least one ${type}`);
+  }
   return { version: 1, objects };
 }
 
@@ -43,7 +48,7 @@ export function defaultLevelDesign(): LevelDesign {
       { id: "cage", type: "cage", ...CAGE, rotation: 0 },
       { id: "cat", type: "cat", x: 6, z: 4, rotation: 0 },
       ...CAT_ITEMS.map((item): LevelObject => ({ id: item.type, type: item.type, x: item.x, z: item.z, rotation: 0 })),
-      ...INTERIOR_WALLS.map((wall, i): LevelObject => ({ id: `wall-${i}`, type: "wall", x: wall.x, z: wall.z, rotation: wall.depth > wall.width ? 90 : 0, length: Math.max(wall.width, wall.depth) })),
+      ...INTERIOR_WALLS.map((wall, i): LevelObject => ({ id: `wall-${i}`, type: "wall", x: wall.x, z: wall.z, rotation: wall.depth > wall.width ? 90 : 0, length: Number((Math.round(Math.max(wall.width, wall.depth) / WALL_THICKNESS) * WALL_THICKNESS).toFixed(6)) })),
     ],
   };
 }

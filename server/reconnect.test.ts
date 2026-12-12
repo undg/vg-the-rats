@@ -19,7 +19,7 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
   let returned: Room | undefined;
   const random = Math.random;
   try {
-    const room = await client.joinOrCreate("game", { name: "Test", color: "#6a9fdf", testX: -8, testZ: -6 });
+    const room = await client.joinOrCreate("game", { name: "Test", color: "#6a9fdf", testX: 1, testZ: 4 });
     observer = await client.joinById(room.roomId);
     observer.onMessage("world", () => {});
     const token = room.reconnectionToken;
@@ -35,12 +35,19 @@ test("a dropped player can return to their position, score, and cage puzzle", { 
     const before = await worldWithRat;
     assert.equal(before.color, "#6a9fdf");
     await observerSeesBlue;
+    for (const color of ["#000000", "#ffffff"]) {
+      const observerSeesColor = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
+        if (world.rats.some((rat: { id: string; color: string }) => rat.id === sessionId && rat.color === color)) resolve();
+      }));
+      room.send("color", color);
+      await observerSeesColor;
+    }
     const observerSeesPurple = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (world.rats.some((rat: { id: string; color: string }) => rat.id === sessionId && rat.color === "#ad7fd4")) resolve();
     }));
     room.send("color", "#ad7fd4");
     await observerSeesPurple;
-    room.send("color", "#000000");
+    room.send("color", "#123456");
     const worldWithoutRat = new Promise<void>((resolve) => observer!.onMessage("world", (world) => {
       if (!world.rats.some((item: { id: string }) => item.id === sessionId)) resolve();
     }));

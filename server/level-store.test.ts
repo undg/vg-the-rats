@@ -25,6 +25,21 @@ test("twenty slots persist independently and reject stale concurrent saves", asy
   }
 });
 
+test("new furniture survives saving and reloading a level", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "cat-levels-"));
+  try {
+    const store = new LevelStore(directory);
+    const { design } = await store.read(1);
+    for (const type of ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const) {
+      design.objects.push({ id: type, type, x: -16, z: 12, rotation: 90 });
+    }
+    await store.save(1, 0, design);
+    assert.deepEqual((await new LevelStore(directory).read(1)).design, design);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("corrupt stored levels fail explicitly instead of being overwritten with defaults", async () => {
   const directory = await mkdtemp(join(tmpdir(), "cat-levels-"));
   try {

@@ -6,7 +6,7 @@ import type { Cat } from "./game";
 
 const activities: CatActivity[] = ["drink", "sleep", "warm", "walk"];
 
-function chooseActivity(previous: CatActivity | undefined, random: () => number, level: LevelRuntime): CatRelaxation {
+function chooseActivity(cat: Cat, previous: CatActivity | undefined, random: () => number, level: LevelRuntime): CatRelaxation {
   const choices = activities.filter((activity) => activity !== previous);
   const activity = choices[Math.floor(random() * choices.length)];
   let destination = { x: 5, z: 4 };
@@ -16,7 +16,8 @@ function chooseActivity(previous: CatActivity | undefined, random: () => number,
       if (!isBlocked(point, level.obstacles, CAT_RADIUS)) { destination = point; break; }
     }
   } else {
-    const item = activity === "drink" ? level.milkBowl : activity === "sleep" ? level.sofa : level.fireplace;
+    const items = activity === "drink" ? level.milkBowls : activity === "sleep" ? level.sofas : level.fireplaces;
+    const item = items.reduce((nearest, candidate) => Math.hypot(candidate.x - cat.x, candidate.z - cat.z) < Math.hypot(nearest.x - cat.x, nearest.z - cat.z) ? candidate : nearest);
     const distance = (item.rotation === 90 || item.rotation === 270 ? item.width : item.depth) / 2 + CAT_RADIUS + .25;
     const direction = item.rotation * Math.PI / 180;
     destination = { x: item.x + Math.sin(direction) * distance, z: item.z + Math.cos(direction) * distance };
@@ -25,14 +26,14 @@ function chooseActivity(previous: CatActivity | undefined, random: () => number,
 }
 
 export function relaxCat(cat: Cat, dt: number, random: () => number = Math.random, level: LevelRuntime = defaultLevelRuntime) {
-  if (!cat.relax) cat.relax = chooseActivity(undefined, random, level);
+  if (!cat.relax) cat.relax = chooseActivity(cat, undefined, random, level);
   if (cat.relax.phase === "rest") {
     cat.relax.remaining -= dt;
-    if (cat.relax.remaining <= 0) cat.relax = chooseActivity(cat.relax.activity, random, level);
+    if (cat.relax.remaining <= 0) cat.relax = chooseActivity(cat, cat.relax.activity, random, level);
     return;
   }
   const waypoint = nextWaypoint(cat, cat.relax.destination, level.obstacles, CAT_RADIUS, CAT_BOUNDS);
-  if (!waypoint) { cat.relax = chooseActivity(cat.relax.activity, random, level); return; }
+  if (!waypoint) { cat.relax = chooseActivity(cat, cat.relax.activity, random, level); return; }
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
   const step = Math.min(distance, 3.5 * dt);

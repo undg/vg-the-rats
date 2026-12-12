@@ -9,6 +9,8 @@ export const RAT_COLORS = [
   { name: "Green", value: "#79be78" },
   { name: "Blue", value: "#6a9fdf" },
   { name: "Purple", value: "#ad7fd4" },
+  { name: "Black", value: "#000000" },
+  { name: "White", value: "#ffffff" },
 ] as const;
 
 export function isRatColor(value: unknown): value is string {

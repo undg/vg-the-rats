@@ -1,10 +1,12 @@
 # Cat & Rats
 
-A multiplayer prototype: connect automatically and start as a rat on the cage roof. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. Choose one of ten rat colors in the menu; changes appear to all players. The camera follows your rat, and the menu offers ten zoom levels (1 is closest, 10 is farthest). The name, color, zoom, and reconnection token are saved in the browser. Reconnect within two minutes to restore your rat, score, and puzzle progress; after that, start a new rat. Progress pauses while disconnected, and a rat being carried is released where it was. Restarting the game server clears saved sessions.
+A multiplayer prototype: connect automatically and start as a rat on the cage roof. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. Choose one of twelve rat colors in the menu; changes appear to all players. The camera follows your rat, and the menu offers ten zoom levels (1 is closest, 10 is farthest). The name, color, zoom, and reconnection token are saved in the browser. Reconnect within two minutes to restore your rat, score, and puzzle progress; after that, start a new rat. Progress pauses while disconnected, and a rat being carried is released where it was. Restarting the game server clears saved sessions.
 
-After solving the cage puzzle, hold the mouse button or touch the room to walk across the cage roof toward the pointer. The rat automatically jumps off at the edge and keeps following the pointer after landing. Walk toward the cage, fireplace, or sofa to jump onto it; walk off an accessible edge to jump down. The cat ignores rats on the cage roof, fireplace, or in midair, but can jump onto the sofa to catch rats there.
+After solving the cage puzzle, hold the mouse button or touch the room to walk across the cage roof toward the pointer. The rat automatically jumps off at the edge and keeps following the pointer after landing. Walk toward the cage, fireplace, sofa, or cat bed to jump onto it; walk off an accessible edge to jump down. The cat ignores rats on the cage roof, fireplace, or in midair, but can jump onto sofas and cat beds to catch rats there.
 
-Use **Restart** in the ☰ menu to start a fresh rat on the cage roof. This clears your score and escape progress without affecting other players or your saved name. Your score gains 1139 points per second while free, or 11390 per second near the milk bowl or on the sofa. The cat prioritizes rats near the bowl or on the sofa and moves at double speed when chasing a bowl rat or while any rat is on the sofa. The cat finishes sleeping on the sofa or drinking milk before chasing rats. Your score loses 119 points per second in the cage and 51 per second on the cage roof or fireplace, down to zero. It pauses while being carried or jumping.
+A child walks around without chasing anyone. Run into the child to be carried safely to the cage roof without losing your score. If the cat runs into the child, the child carries it around for eight seconds. The cat meows and cannot move on its own or chase during that time. The child then gives the cat a short break before playing again.
+
+Use **Restart** in the ☰ menu to start a fresh rat on the cage roof. This clears your score and escape progress without affecting other players or your saved name. Your score gains 1139 points per second while free, or 11390 per second near a milk bowl or on a sofa or cat bed. The cat prioritizes rats near a bowl or on a sofa or cat bed and moves at double speed when chasing a bowl rat or while any rat is on a sofa or cat bed. The cat finishes sleeping on a sofa or cat bed, or drinking milk, before chasing rats. Your score loses 119 points per second in the cage and 51 per second on the cage roof or fireplace, down to zero. It pauses while being carried or jumping.
 
 ## Run locally
 
@@ -17,7 +19,7 @@ npm run dev
 
 Open the Vite network address printed in the terminal on each device on the same LAN. Allow ports 5173 and 2567 through the host firewall if needed. The development server is intended for a trusted local network, not public deployment.
 
-The ☰ menu lists 20 shared levels. Select a level to play it, or choose **Design** to edit it. In the designer, select and drag objects, rotate them by 90°, and add or remove walls and cat beds. The cage, cat, sofa, fireplace, and milk bowl cannot be removed. Saving restarts that level for its players and resets their scores and puzzle progress. Saved levels persist in `data/levels`; set `LEVEL_DATA_DIR` on the server to use another directory. A conflicting save is rejected rather than silently overwriting a newer design.
+The ☰ menu lists 20 shared levels. Select a level to play it, or choose **Design** to edit it. One person can edit a level at a time; its game pauses and shows the editor's name. In the designer, select and drag objects on a grid with cells as wide as a wall is thick, rotate them by 90°, and add or remove walls, cat beds, tables, chairs, cardboard boxes, low shelves, and rat tunnels. Rats can squeeze through the tables, chairs, boxes, shelves, and tunnels while the cat must go around. To make a passage through a wall, place a tunnel across it with both ends clear; the double arrow shows the tunnel direction. The cage and cat cannot be removed. You can add or remove sofas, fireplaces, and milk bowls, provided at least one of each remains. Changes save automatically after one second of inactivity. **Finish editing** saves pending changes and restarts the level once, resetting scores and puzzle progress. If nothing was changed, play resumes without a reset. An abandoned editing session expires after 90 seconds without contact and applies its last successful save. Saved levels persist in `data/levels`; set `LEVEL_DATA_DIR` on the server to use another directory.
 
 ## Plan
 
@@ -46,6 +48,12 @@ The room uses a fixed, manually designed layout. More fixed layouts may be added
 - [x] Add server-controlled jumping and raised surfaces, allowing the agreed characters to access each object. Keep existing cage escape and pointer controls working.
 - [x] Let rats use the fireplace and cage as safe raised surfaces; the cat ignores them there. Add sofa access for rats and the cat, with an alerted double-speed chase when a rat gets onto the sofa.
 - [x] Apply the milk-bowl score multiplier and the cage/fireplace score penalty, preserving the zero score floor.
+- [x] Add a table that rats can run under while the cat must go around.
+- [x] Add chairs with narrow gaps for rats; the cat must go around.
+- [x] Add a cardboard box with small rat entrances that the cat cannot use.
+- [x] Add a low shelf that rats can run under while the cat is blocked.
+- [x] Add a rat-only tunnel connecting two sides of a wall.
+- [x] Add a wandering child who carries rats to the cage roof and temporarily plays with the cat.
 - [ ] Playtest object placement, wall navigation, jumping, sofa pursuit, scoring, and reconnection on desktop and mobile.
 - [x] Place walls in the room to create a more interesting layout, while preserving access to protected object sides and navigable paths.
 
@@ -53,11 +61,11 @@ Verify each step with focused automated tests and a build. Playtest the complete
 
 ### Level designer plan
 
-Goal: replace the agent-designed layout with 20 server-saved level slots that anyone on the LAN can edit. The hamburger menu lists the levels, with a designer button for each. Saving a level reloads the game for players in that level. Humans decide object placement; mandatory placement padding can be removed.
+Goal: replace the agent-designed layout with 20 server-saved level slots that anyone on the LAN can edit. The hamburger menu lists the levels, with a designer button for each. Editing pauses the affected game; finishing an edited level reloads its players once. Humans decide object placement; mandatory placement padding can be removed.
 
-The cage, cat, sofa, fireplace, and milk bowl are always present exactly once: they can be moved and rotated, but not added or removed. Other available objects can be added, removed, moved, and rotated. Support desktop and touch input.
+The cage and cat are always present exactly once and can be moved and rotated. Sofas, fireplaces, and milk bowls can be added and removed, but at least one of each must remain. Other available objects can be added, removed, moved, and rotated. Support desktop and touch input.
 
-Saving a level restarts its active game: players return to the cage roof with scores and puzzle progress reset. Concurrent saves must not silently discard another designer's changes; reject a stale save and let the designer reload.
+Changes auto-save while the level is frozen. Finishing an edited level restarts its active game: players return to the cage roof with scores and puzzle progress reset. A server-enforced, expiring editing lease prevents concurrent editors; revision checks still reject stale saves.
 
 - [x] Inspect the existing game, room, object, and rendering architecture; agree on level storage, session boundaries, and editor interaction. Start with 90° rotation and revision-checked saves.
 - [x] Define and validate a shared level format with 20 stable slots, required objects, movable and rotatable objects, and no enforced placement padding. Test malformed data and object constraints.
@@ -65,5 +73,6 @@ Saving a level restarts its active game: players return to the cage roof with sc
 - [x] Load the selected level in its own multiplayer game, applying object positions and rotations consistently to rendering, collisions, navigation, spawning, scoring, and cat behavior. Automated geometry and room tests pass.
 - [x] Add the level list and selection to the hamburger menu, with a designer button beside each level.
 - [x] Build the designer: object palette, selection, placement, movement, rotation, removal, and required-object protection for mouse and touch.
-- [x] Save designs to the server and reload players in the affected level without disrupting other levels. Automated room isolation and reset test passes.
+- [x] Add the table, chairs, cardboard box, low shelf, and rat-only tunnel to the designer palette.
+- [x] Auto-save designs under an exclusive editing lease; freeze the affected game and restart it once on exit without disrupting other levels. Automated room isolation, lock, and reset tests pass.
 - [!] Playtest editing, saving, switching levels, and live reload on desktop and mobile; adjust usability. Browser playtesting has not yet been performed.

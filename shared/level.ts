@@ -1,6 +1,8 @@
 import { validatePlacements, type Placement } from "./placement";
 
 export const LEVEL = { width: 48, depth: 38.4, margin: 1 } as const;
+export const WALL_THICKNESS = .3;
+export const DEFAULT_WALL_LENGTH = 4.2;
 export const CAGE = { x: 0, z: 0 } as const;
 export const CAT_ITEMS = [
   { type: "milk-bowl", x: -14, z: 8, width: 1.6, depth: 1.6 },

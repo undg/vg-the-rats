@@ -16,6 +16,17 @@ test("a human may place objects together without protected clearances", () => {
   assert.doesNotThrow(() => parseLevelDesign(level));
 });
 
+test("multiple sofas, fireplaces and bowls are valid, but at least one of each is required", () => {
+  const level = defaultLevelDesign();
+  for (const type of ["sofa", "fireplace", "milk-bowl"] as const) {
+    const original = level.objects.find((item) => item.type === type)!;
+    level.objects.push({ ...original, id: `second-${type}`, x: 15, z: 12 });
+    assert.doesNotThrow(() => parseLevelDesign(level));
+    assert.throws(() => parseLevelDesign({ ...level, objects: level.objects.filter((item) => item.type !== type) }), /at least one/);
+  }
+  assert.throws(() => parseLevelDesign({ ...level, objects: [...level.objects, { ...level.objects.find((item) => item.type === "cat")!, id: "second-cat" }] }), /exactly one cat/);
+});
+
 test("rejects missing or duplicate required objects and duplicate ids", () => {
   const level = defaultLevelDesign();
   assert.throws(() => parseLevelDesign({ ...level, objects: level.objects.filter((item) => item.type !== "cat") }), /exactly one cat/);
