@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { CAGE, CAT_START_SPEED, updateGame, type Cat, type Rat } from "./game";
-import { LEVEL } from "../shared/level";
+import { CAT_ITEMS, LEVEL } from "../shared/level";
 
 test("the cage is in the center of the expanded room", () => {
   assert.deepEqual(CAGE, { x: 0, z: 0 });
   assert.equal(LEVEL.width, 48);
   assert.equal(LEVEL.depth, 38.4);
+});
+
+test("the fireplace backs onto the room wall", () => {
+  const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
+  assert.ok(Math.abs(fireplace.z - fireplace.depth / 2 - (-LEVEL.depth / 2 + .15)) < 1e-9);
 });
 
 test("rats can explore the larger room but cannot cross its walls", () => {
