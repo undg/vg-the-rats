@@ -30,10 +30,14 @@ test("an expired reservation starts a fresh player", { timeout: 10000 }, async (
     observer.onMessage("world", () => {});
     const token = room.reconnectionToken;
     room.reconnection.enabled = false;
+    const rejectedSpawn = new Promise<{ state: string | null }>((resolve) => room.onMessage("resume", resolve));
+    room.send("start", { name: "Test", x: 0, z: 0 });
+    room.send("resume");
+    assert.equal((await rejectedSpawn).state, null);
     const playing = new Promise<void>((resolve) => room.onMessage("world", (world) => {
       if (world.rats.some((rat: { id: string }) => rat.id === room.sessionId)) resolve();
     }));
-    room.send("start", { name: "Test", x: -8, z: -6 });
+    room.send("start", { name: "Test", x: 18, z: 14 });
     await playing;
     room.connection.close(1000);
     await expiry;

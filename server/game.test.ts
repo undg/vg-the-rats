@@ -25,9 +25,9 @@ test("score rises while free, falls in the cage, and never goes below zero", () 
 });
 
 test("cat catches a rat and carries it to the cage", () => {
-  const rat: Rat = { id: "a", name: "Rat", x: 1, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
+  const rat: Rat = { id: "a", name: "Rat", x: 7, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
   const rats = new Map([[rat.id, rat]]);
-  const cat: Cat = { x: 0, z: 0, carrying: null, speed: CAT_START_SPEED };
+  const cat: Cat = { x: 6, z: 0, carrying: null, speed: CAT_START_SPEED };
   updateGame(rats, cat, .1);
   assert.equal(rat.state, "carried");
   assert.equal(cat.carrying, rat.id);
@@ -45,8 +45,8 @@ test("cat catches a rat and carries it to the cage", () => {
 });
 
 test("cat delivers a rat without entering the cage", () => {
-  const rat: Rat = { id: "a", name: "Rat", x: 0, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "carried" };
-  const cat: Cat = { x: 0, z: 0, carrying: rat.id, speed: CAT_START_SPEED };
+  const rat: Rat = { id: "a", name: "Rat", x: 6, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "carried" };
+  const cat: Cat = { x: 6, z: 0, carrying: rat.id, speed: CAT_START_SPEED };
   const rats = new Map([[rat.id, rat]]);
   while (rat.state === "carried") {
     updateGame(rats, cat, .05);
@@ -78,7 +78,7 @@ test("roof positions stay distinct and jumping starts from the assigned position
 
 test("cat leaves the cage while a rat waits on the roof, then the rat can jump", () => {
   const rat: Rat = { id: "a", name: "Rat", x: CAGE.x, z: CAGE.z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "roof" };
-  const cat: Cat = { x: CAGE.x, z: CAGE.z, carrying: null, speed: CAT_START_SPEED };
+  const cat: Cat = { x: CAGE.x + 3.2, z: CAGE.z, carrying: null, speed: CAT_START_SPEED };
   const rats = new Map([[rat.id, rat]]);
   updateGame(rats, cat, .1);
   assert.equal(rat.state, "roof");
@@ -105,9 +105,9 @@ for (const state of ["free", "carried", "caged", "roof", "jumping"] as const) {
 }
 
 test("cat resumes chasing if a carried rat disconnects", () => {
-  const rat: Rat = { id: "b", name: "Rat", x: 2, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
-  const cat: Cat = { x: 0, z: 0, carrying: "gone", speed: CAT_START_SPEED };
+  const rat: Rat = { id: "b", name: "Rat", x: 7, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
+  const cat: Cat = { x: 5, z: 0, carrying: "gone", speed: CAT_START_SPEED };
   updateGame(new Map([[rat.id, rat]]), cat, .1);
   assert.equal(cat.carrying, null);
-  assert.ok(cat.x > 0);
+  assert.ok(cat.x > 5);
 });

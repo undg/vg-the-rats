@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CAGE } from "../shared/level";
 
 export function createCage() {
   const cage = new THREE.Group();
@@ -37,6 +38,6 @@ export function createCage() {
     }
   }
 
-  cage.position.set(-7, 0, -5);
+  cage.position.set(CAGE.x, 0, CAGE.z);
   return cage;
 }

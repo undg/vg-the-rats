@@ -2,6 +2,8 @@ import { Room, Client } from "colyseus";
 import { CAT_START_SPEED, placeRatOnRoof, removeRat, updateGame, type Rat, type Cat } from "./game";
 import { EscapePuzzles } from "./puzzles";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
+import { OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { isBlocked } from "../shared/collision";
 type PlayerRat = Rat & { color: string };
 export class GameRoom extends Room {
   maxClients = 10;
@@ -26,7 +28,7 @@ export class GameRoom extends Room {
       if (this.rats.has(client.sessionId)) return;
       if (typeof input !== "object" || input === null) return;
       const { name, color, x, z } = input as Record<string, unknown>;
-      if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z) || x < -9 || x > 9 || z < -7 || z > 7) return;
+      if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > RAT_LIMIT_X || Math.abs(z) > RAT_LIMIT_Z || isBlocked({ x, z }, OBSTACLES, RAT_RADIUS)) return;
       const playerName = typeof name === "string" ? name.trim().slice(0, 20) : "";
       this.rats.set(client.sessionId, { id: client.sessionId, name: playerName || "Rat", color: isRatColor(color) ? color : RAT_COLORS[0].value, x, z, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" });
     });

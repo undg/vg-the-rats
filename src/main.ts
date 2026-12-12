@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
+import { CAGE, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { isBlocked } from "../shared/collision";
 import { createCage } from "./cage";
+import { createCatItems } from "./cat-items";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import "./style.css";
@@ -10,7 +13,7 @@ type Rat = { id: string; name: string; color: string; x: number; z: number; stat
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"><option value="close">Close</option><option value="normal">Normal</option><option value="far">Far</option></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const savedColor = localStorage.getItem("rat-color");
@@ -40,6 +43,11 @@ const status = document.querySelector<HTMLElement>("#status")!;
 const score = document.querySelector<HTMLElement>("#score")!;
 const players = document.querySelector<HTMLElement>("#players")!;
 const restart = document.querySelector<HTMLButtonElement>("#restart")!;
+const zoom = document.querySelector<HTMLSelectElement>("#zoom")!;
+const zoomLevels: Record<string, number> = { close: .7, normal: 1, far: 1.4 };
+const savedZoom = localStorage.getItem("camera-zoom");
+zoom.value = savedZoom && Object.hasOwn(zoomLevels, savedZoom) ? savedZoom : "normal";
+zoom.addEventListener("change", () => localStorage.setItem("camera-zoom", zoom.value));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x92c8d1);
@@ -51,16 +59,16 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.querySelector("#game")!.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x625b4a, 2));
-const floor = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 16), new THREE.MeshStandardMaterial({ color: 0xd8bd88 }));
+const floor = new THREE.Mesh(new THREE.BoxGeometry(LEVEL.width, 0.3, LEVEL.depth), new THREE.MeshStandardMaterial({ color: 0xd8bd88 }));
 floor.position.y = -0.15;
 scene.add(floor);
 const wallMaterial = new THREE.MeshStandardMaterial({ color: 0xedd8ac });
-for (const [x, z, w, d] of [[0,-8,20,0.3], [0,8,20,0.3], [-10,0,0.3,16], [10,0,0.3,16]]) {
+for (const [x, z, w, d] of [[0, -LEVEL.depth / 2, LEVEL.width, .3], [0, LEVEL.depth / 2, LEVEL.width, .3], [-LEVEL.width / 2, 0, .3, LEVEL.depth], [LEVEL.width / 2, 0, .3, LEVEL.depth]]) {
   const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), wallMaterial);
   wall.position.set(x, .5, z);
   scene.add(wall);
 }
-scene.add(createCage());
+scene.add(createCage(), createCatItems());
 const pink = new THREE.MeshStandardMaterial({ color: 0xe99c9e });
 const dark = new THREE.MeshStandardMaterial({ color: 0x302b31 });
 const cream = new THREE.MeshStandardMaterial({ color: 0xffe4bf });
@@ -113,21 +121,46 @@ function createRat(color: string) {
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const cagedMovement = new Map<string, CageMovement>();
+const positionTargets = new WeakMap<THREE.Group, THREE.Vector3>();
+function setPositionTarget(mesh: THREE.Group, x: number, y: number, z: number) {
+  const target = positionTargets.get(mesh);
+  if (target) target.set(x, y, z);
+  else {
+    mesh.position.set(x, y, z);
+    positionTargets.set(mesh, new THREE.Vector3(x, y, z));
+  }
+}
+const cameraTarget = new THREE.Vector3();
 let lastFrame = 0;
 renderer.setAnimationLoop((time) => {
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
   lastFrame = time;
+  const smoothing = 1 - Math.exp(-12 * dt);
+  const catTarget = positionTargets.get(cat);
+  if (catTarget) cat.position.lerp(catTarget, smoothing);
+  for (const [id, mesh] of meshes) {
+    const target = positionTargets.get(mesh);
+    if (target && !cagedMovement.has(id)) mesh.position.lerp(target, smoothing);
+  }
   for (const [id, movement] of cagedMovement) {
     const mesh = meshes.get(id);
     if (!mesh) continue;
     moveCagedRat(movement, dt);
-    mesh.position.set(-7 + movement.x, .2, -5 + movement.z);
+    mesh.position.set(CAGE.x + movement.x, .2, CAGE.z + movement.z);
     mesh.rotation.y = movement.angle;
   }
+  const follow = started && ownRat ? ownRat.position : scene.position;
+  cameraTarget.lerp(new THREE.Vector3(follow.x, 0, follow.z), 1 - Math.exp(-5 * dt));
+  const distance = zoomLevels[zoom.value];
+  camera.position.set(cameraTarget.x, 20 * distance, cameraTarget.z + 18 * distance);
+  camera.lookAt(cameraTarget);
+  camera.updateMatrixWorld();
+  if (activePointer !== undefined && pointerScreen) pointerTarget = pointOnFloor(pointerScreen);
   renderer.render(scene, camera);
 });
 
 let pointerTarget: THREE.Vector3 | undefined;
+let pointerScreen: { clientX: number; clientY: number } | undefined;
 let ownRat: THREE.Group | undefined;
 let spawn: ((x: number, z: number) => void) | undefined;
 let started = false;
@@ -151,21 +184,22 @@ window.addEventListener("blur", () => { activePointer = undefined; pointerTarget
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let activePointer: number | undefined;
-function pointOnFloor(event: PointerEvent) {
+function pointOnFloor(event: { clientX: number; clientY: number }) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
 function steer(event: PointerEvent) {
-  pointerTarget = pointOnFloor(event);
+  pointerScreen = { clientX: event.clientX, clientY: event.clientY };
+  pointerTarget = pointOnFloor(pointerScreen);
   sendMove();
 }
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
   if (!started) {
     const point = pointOnFloor(event);
-    if (!spawn || !point || Math.abs(point.x) > 9 || Math.abs(point.z) > 7) return;
+    if (!spawn || !point || Math.abs(point.x) > RAT_LIMIT_X || Math.abs(point.z) > RAT_LIMIT_Z || isBlocked(point, OBSTACLES, RAT_RADIUS)) return;
     spawn(point.x, point.z);
     started = true;
   }
@@ -308,7 +342,7 @@ async function connect() {
     room.onMessage("world", ({ rats, cat: catState }: World) => {
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
       if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
-      cat.position.set(catState.x, 0, catState.z);
+      setPositionTarget(cat, catState.x, 0, catState.z);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
       for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(id); cagedMovement.delete(id); }
@@ -325,13 +359,13 @@ async function connect() {
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
         } else if (rat.state === "carried") {
           cagedMovement.delete(rat.id);
-          mesh.position.set(catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
+          setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
           const p = rat.jumpProgress ?? 0;
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
           const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
-          mesh.position.set(rat.x, height, rat.z);
+          setPositionTarget(mesh, rat.x, height, rat.z);
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
