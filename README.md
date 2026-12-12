@@ -1,4 +1,4 @@
-# Cat & Rats
+# The Rats
 
 A multiplayer prototype: connect automatically and start as a rat on the cage roof. Names are optional. Hold the mouse button on the game area to move toward that point. On touch devices, drag the floating joystick from wherever you touch; release it to stop. The menu also offers touch-to-steer controls, and two-finger pinching adjusts zoom. Up to 10 players can join a room. Choose one of twelve rat colors in the menu; changes appear to all players. The camera follows your rat, and the menu offers ten zoom levels (1 is closest, 10 is farthest). The name, color, zoom, touch-control choice, and reconnection token are saved in the browser. Reconnect within two minutes to restore your rat, score, and puzzle progress; after that, start a new rat. Progress pauses while disconnected, and a rat being carried is released where it was. Restarting the game server clears saved sessions.
 
