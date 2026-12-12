@@ -1,7 +1,8 @@
-import { CAGE, CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import { isBlocked, moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
+import { defaultLevelRuntime, type LevelRuntime } from "./level-runtime";
 export { CAGE } from "../shared/level";
 
 type Surface = "cage" | "fireplace" | "sofa";
@@ -25,9 +26,7 @@ const raisedSurfaces = [
 const HIGH_RISK_MULTIPLIER = 670;
 const HIGH_RISK_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
-const milkBowl = CAT_ITEMS.find((item) => item.type === "milk-bowl")!;
-
-function isNearMilkBowl(point: { x: number; z: number }) {
+function isNearMilkBowl(point: { x: number; z: number }, milkBowl: LevelRuntime["milkBowl"]) {
   const x = Math.max(0, Math.abs(point.x - milkBowl.x) - milkBowl.width / 2);
   const z = Math.max(0, Math.abs(point.z - milkBowl.z) - milkBowl.depth / 2);
   // Keep the exact proximity boundary inclusive despite coordinate rounding.
@@ -96,11 +95,11 @@ export function releaseCarriedRat(rat: Rat, cat: Cat) {
   }
 }
 
-export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>) {
+export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>, cage: { x: number; z: number } = CAGE) {
   const occupied = new Set([...rats].filter((other) => other !== rat && other.state === "roof").map((other) => `${other.x},${other.z}`));
   for (let index = 0; index < 10; index++) {
-    const x = CAGE.x + (index % 4 - 1.5) * .85;
-    const z = CAGE.z + (Math.floor(index / 4) - 1) * 1.1;
+    const x = cage.x + (index % 4 - 1.5) * .85;
+    const z = cage.z + (Math.floor(index / 4) - 1) * 1.1;
     if (!occupied.has(`${x},${z}`)) { rat.x = x; rat.z = z; rat.state = "roof"; rat.surface = "cage"; return; }
   }
 }
@@ -110,9 +109,10 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
   if (cat.carrying === id) cat.carrying = null;
 }
 
-export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
+export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: LevelRuntime = defaultLevelRuntime) {
+  const { cage: CAGE, obstacles: OBSTACLES, surfaces: raisedSurfaces, sofa, milkBowl } = level;
   for (const rat of rats.values()) {
-    if (isRatOnFloor(rat) || isOnSofa(rat)) rat.score += SCORE_RATE * (isOnSofa(rat) || isNearMilkBowl(rat) ? HIGH_RISK_MULTIPLIER : FREE_MULTIPLIER) * dt;
+    if (isRatOnFloor(rat) || isOnSofa(rat)) rat.score += SCORE_RATE * (isOnSofa(rat) || isNearMilkBowl(rat, milkBowl) ? HIGH_RISK_MULTIPLIER : FREE_MULTIPLIER) * dt;
     else if (rat.state === "caged" || rat.state === "roof") {
       const multiplier = rat.state === "caged" ? CAGED_MULTIPLIER : SAFE_SURFACE_MULTIPLIER;
       rat.score = Math.max(0, rat.score - SCORE_RATE * multiplier * dt);
@@ -183,7 +183,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     return;
   }
   if (!carried && cat.relax?.phase === "rest" && (cat.relax.activity === "sleep" || cat.relax.activity === "drink")) {
-    relaxCat(cat, dt);
+    relaxCat(cat, dt, Math.random, level);
     return;
   }
   const cageX = cat.x - CAGE.x, cageZ = cat.z - CAGE.z;
@@ -192,7 +192,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     ? { x: CAGE.x + cageX / cageDistance * 3.2, z: CAGE.z + cageZ / cageDistance * 3.2 }
     : { x: CAGE.x + 3.2, z: CAGE.z };
   const candidates = [...rats.values()].filter((rat) => isRatOnFloor(rat) || isOnSofa(rat));
-  const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat));
+  const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat, milkBowl));
   const pursued = carried ? undefined : candidates.sort((a, b) => priority(b) - priority(a)
     || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
   const target = carried ? cageTarget : pursued;
@@ -209,7 +209,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     return;
   }
   if (!target) {
-    relaxCat(cat, dt);
+    relaxCat(cat, dt, Math.random, level);
     if (cat.relax?.phase === "rest" && cat.relax.activity === "sleep") startJump(cat, { x: sofa.x, z: sofa.z }, "sofa");
     return;
   }
@@ -222,7 +222,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
   cat.speed += .15 * dt;
-  const pursuitMultiplier = candidates.some(isOnSofa) || (pursued && isNearMilkBowl(pursued)) ? HIGH_RISK_PURSUIT_SPEED_MULTIPLIER : 1;
+  const pursuitMultiplier = candidates.some(isOnSofa) || (pursued && isNearMilkBowl(pursued, milkBowl)) ? HIGH_RISK_PURSUIT_SPEED_MULTIPLIER : 1;
   const step = Math.min(distance, cat.speed * pursuitMultiplier * dt);
   if (distance > 0) {
     const next = onSofa
