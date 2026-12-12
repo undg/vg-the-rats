@@ -2,9 +2,9 @@
 
 A first multiplayer prototype: connect automatically to watch the shared 3D room, then tap or click the room to spawn a rat at that position. Names are optional. Hold the mouse button or a finger on the game area to move toward that point. Up to 10 players can join a room. Choose one of ten rat colors in the menu; changes appear to all players. The camera follows your rat, and the menu offers ten zoom levels (1 is closest, 10 is farthest). The name, color, zoom, and reconnection token are saved in the browser. Reconnect within two minutes to restore your rat, score, and puzzle progress; after that, start a new rat. Progress pauses while disconnected, and a rat being carried is released where it was. Restarting the game server clears saved sessions.
 
-After solving the cage puzzle, hold the mouse button or touch the room to walk across the cage roof toward the pointer. The rat automatically jumps off at the edge and keeps following the pointer after landing. The cat only chases rats on the floor, not on the roof or in midair.
+After solving the cage puzzle, hold the mouse button or touch the room to walk across the cage roof toward the pointer. The rat automatically jumps off at the edge and keeps following the pointer after landing. Walk toward the fireplace to jump onto its mantel; walk off an accessible edge to jump down. The cat ignores rats on the cage roof, fireplace, or in midair.
 
-Use **Restart** in the ☰ menu to remove your rat and return to watching. Tap or click the room to start again. This clears your score and escape progress without affecting other players or your saved name. Your score gains 1139 points per second while free and loses 119 per second in the cage, down to zero. It pauses while being carried, on the cage, or jumping.
+Use **Restart** in the ☰ menu to remove your rat and return to watching. Tap or click the room to start again. This clears your score and escape progress without affecting other players or your saved name. Your score gains 1139 points per second while free, or 11390 per second near the milk bowl. The cat prioritizes rats near the bowl and chases them at double speed. Your score loses 119 points per second in the cage and 51 per second on the cage roof or fireplace, down to zero. It pauses while being carried or jumping.
 
 ## Run locally
 
@@ -33,3 +33,18 @@ Open the Vite network address printed in the terminal on each device on the same
 - [ ] Improve the room and placeholder characters with a cartoon style and animations.
 - [ ] Playtest and adjust movement, scoring, puzzle difficulty, and the player cap.
 - [x] Reuse normal steering on the cage roof, automatically jump off its edge toward the pointer, and keep rats safe from the cat until they land.
+
+### Object and furniture work
+
+The room uses a fixed, manually designed layout. More fixed layouts may be added later; start with one. Protected clearances must allow the cat and rats to move and chase; exact dimensions remain to be chosen. The cat will use an A* grid sized for its collision radius, and the layout must keep intended floor areas connected. Walking toward an accessible object triggers jumping without an extra button. Sofa rats and rats touching or nearly touching the milk bowl use the same bonus multiplier; the cat runs at double speed while any rat is on the sofa and pursues rats at the bowl at double speed. Safe raised hideouts (the cage roof and fireplace) deduct three times the base rate. Reward locations (the sofa and milk bowl) increase the multiplier and expose rats to faster pursuit. Capture this reusable risk–reward distinction in the object ADR. Make separate commits for coherent steps; coordinate changes to shared files.
+
+- [!] Agree on an object ADR: placement and directional padding, wall shapes, climbable surfaces, cat targeting, and scoring rules. Decide padding distances, jumping controls, sofa alert behavior, and scoring ranges before implementation. Standalone sofa and wall models can proceed in parallel.
+- [x] Define object footprints and directional placement clearances; validate that objects do not block protected sides and that the fireplace is against a room wall. Placement padding must not prevent characters from walking through the clear space.
+- [ ] Add wall segments and a sofa to the room, using the shared object definitions for rendering and collisions. Support the agreed wall shapes without blocking required clearances.
+- [ ] Add server-controlled jumping and raised surfaces, allowing the agreed characters to access each object. Keep existing cage escape and pointer controls working.
+- [ ] Let rats use the fireplace and cage as safe raised surfaces; the cat ignores them there. Add sofa access for rats and the cat, with an alerted double-speed chase when a rat gets onto the sofa.
+- [x] Apply the milk-bowl score multiplier and the cage/fireplace score penalty, preserving the zero score floor.
+- [ ] Playtest object placement, wall navigation, jumping, sofa pursuit, scoring, and reconnection on desktop and mobile.
+- [ ] Place walls in the room to create a more interesting layout, while preserving access to protected object sides and navigable paths.
+
+Verify each step with focused automated tests and a build. Playtest the completed interactions over the local network.
