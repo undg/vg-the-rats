@@ -1,20 +1,39 @@
 type Question = { prompt: string; choices: string[]; answer: number };
 
+export function mathQuestion(operation: "+" | "−" | "×" | "÷"): Question {
+  const a = 2 + Math.floor(Math.random() * 9);
+  const b = 2 + Math.floor(Math.random() * 9);
+  const left = operation === "−" ? a + b : operation === "÷" ? a * b : a;
+  const answer = operation === "+" ? a + b : operation === "−" ? a : operation === "×" ? a * b : a;
+  return { prompt: `${left} ${operation} ${b} = ?`, choices: [answer, answer + 1, answer + 2, answer + 3].map(String), answer: 0 };
+}
+
 // Questions are deliberately separate from the escape rules so they can be replaced later.
-const questions: Question[] = [
-  { prompt: "12 + 7 = ?", choices: ["17", "19", "21", "20"], answer: 1 },
-  { prompt: "25 − 8 = ?", choices: ["17", "18", "13", "16"], answer: 0 },
-  { prompt: "6 × 3 = ?", choices: ["12", "15", "18", "21"], answer: 2 },
+const questions: (Question | (() => Question))[] = [
+  { prompt: "Which is a verb?", choices: ["to run", "the chair", "blue", "quickly"], answer: 0 },
+  { prompt: "Which is a verb?", choices: ["the window", "quietly", "to swim", "yellow"], answer: 2 },
+  { prompt: "Which is a verb?", choices: ["happy", "the mountain", "slowly", "to sleep"], answer: 3 },
+  { prompt: "Which is a verb?", choices: ["the garden", "to think", "purple", "carefully"], answer: 1 },
+  { prompt: "Which is a verb?", choices: ["to listen", "the pencil", "green", "gently"], answer: 0 },
+  { prompt: "Which is an adjective?", choices: ["bright", "the river", "to swim", "slowly"], answer: 0 },
+  { prompt: "Which is an adjective?", choices: ["the apple", "to listen", "carefully", "tiny"], answer: 3 },
+  { prompt: "Which is an adjective?", choices: ["quietly", "the mountain", "friendly", "to sleep"], answer: 2 },
+  { prompt: "Which is a noun?", choices: ["quickly", "the elephant", "to think", "happy"], answer: 1 },
+  { prompt: "Which is a noun?", choices: ["the bicycle", "gently", "to run", "purple"], answer: 0 },
+  { prompt: "Which is a noun?", choices: ["carefully", "to swim", "bright", "the garden"], answer: 3 },
+  () => mathQuestion("+"),
+  () => mathQuestion("−"),
+  () => mathQuestion("×"),
   { prompt: "Opposite of big?", choices: ["tall", "small", "long", "wide"], answer: 1 },
   { prompt: "Opposite of hot?", choices: ["warm", "cold", "dry", "sunny"], answer: 1 },
   { prompt: "Rhymes with cat?", choices: ["dog", "cup", "hat", "bed"], answer: 2 },
-  { prompt: "8 + 6 = ?", choices: ["12", "13", "14", "15"], answer: 2 },
-  { prompt: "20 − 7 = ?", choices: ["13", "12", "14", "17"], answer: 0 },
-  { prompt: "5 × 4 = ?", choices: ["9", "15", "20", "25"], answer: 2 },
-  { prompt: "16 ÷ 4 = ?", choices: ["2", "3", "4", "5"], answer: 2 },
-  { prompt: "9 + 9 = ?", choices: ["16", "18", "19", "20"], answer: 1 },
-  { prompt: "30 − 12 = ?", choices: ["16", "17", "18", "22"], answer: 2 },
-  { prompt: "Half of 20?", choices: ["5", "10", "15", "40"], answer: 1 },
+  () => mathQuestion("+"),
+  () => mathQuestion("−"),
+  () => mathQuestion("×"),
+  () => mathQuestion("÷"),
+  () => mathQuestion("+"),
+  () => mathQuestion("−"),
+  () => mathQuestion("÷"),
   { prompt: "Opposite of slow?", choices: ["fast", "late", "soft", "low"], answer: 0 },
   { prompt: "Opposite of dark?", choices: ["black", "night", "light", "deep"], answer: 2 },
   { prompt: "Opposite of happy?", choices: ["glad", "sad", "kind", "fun"], answer: 1 },
@@ -45,13 +64,23 @@ const questions: Question[] = [
 ];
 
 export class EscapePuzzles {
-  private remaining = [...questions];
+  private remaining: Question[];
   private current: Question;
   private version = 0;
   solved = 0;
   private total = 3;
 
   constructor() {
+    this.remaining = questions.map((item) => {
+      const question = typeof item === "function" ? item() : item;
+      const choices = [...question.choices];
+      const correct = choices[question.answer];
+      for (let i = choices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [choices[i], choices[j]] = [choices[j], choices[i]];
+      }
+      return { ...question, choices, answer: choices.indexOf(correct) };
+    });
     for (let i = this.remaining.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [this.remaining[i], this.remaining[j]] = [this.remaining[j], this.remaining[i]];

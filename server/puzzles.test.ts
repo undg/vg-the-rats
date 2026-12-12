@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { EscapePuzzles } from "./puzzles";
+import { EscapePuzzles, mathQuestion } from "./puzzles";
 
 // Keep the question order predictable without depending on random draws.
 function puzzlesInOrder() {
@@ -28,6 +28,59 @@ function correctAnswer(puzzles: EscapePuzzles) {
   assert.notEqual(answer, undefined, `Unexpected question: ${question.prompt}`);
   return puzzles.answer(question.id, answer);
 }
+
+test("generated maths questions have varying operands and one correct answer", () => {
+  const random = Math.random;
+  try {
+    for (const operation of ["+", "−", "×", "÷"] as const) {
+      Math.random = () => 0;
+      const low = mathQuestion(operation);
+      Math.random = () => .999999;
+      const high = mathQuestion(operation);
+      assert.notEqual(low.prompt, high.prompt);
+      for (const question of [low, high]) {
+        const [, left, op, right] = question.prompt.match(/^(\d+) ([+−×÷]) (\d+) = \?$/)!;
+        const a = Number(left), b = Number(right);
+        const answer = op === "+" ? a + b : op === "−" ? a - b : op === "×" ? a * b : a / b;
+        assert.equal(question.choices[question.answer], String(answer));
+        assert.equal(new Set(question.choices).size, 4);
+      }
+    }
+  } finally { Math.random = random; }
+});
+
+test("verb puzzles accept the verb and reject a non-verb", () => {
+  const random = Math.random;
+  Math.random = () => 0;
+  let puzzles: EscapePuzzles;
+  try { puzzles = new EscapePuzzles(); } finally { Math.random = random; }
+  const question = puzzles.view();
+  assert.equal(question.prompt, "Which is a verb?");
+  assert.deepEqual(question.choices, ["the chair", "blue", "quickly", "to run"]);
+  assert.equal(puzzles.answer(question.id, 0), "wrong");
+  assert.deepEqual(puzzles.view().choices, question.choices);
+  assert.equal(puzzles.answer(question.id, 3), "next");
+  assert.equal(puzzles.view().solved, 1);
+});
+
+test("adjective and noun questions accept the matching word", () => {
+  const random = Math.random;
+  const found = new Set<string>();
+  try {
+    for (let i = 0; i < 100; i++) {
+      Math.random = () => i / 100;
+      const puzzles = new EscapePuzzles();
+      const question = puzzles.view();
+      if (question.prompt !== "Which is an adjective?" && question.prompt !== "Which is a noun?") continue;
+      const correct = question.choices.findIndex((choice) => question.prompt === "Which is a noun?"
+        ? choice.startsWith("the ") : ["bright", "tiny", "friendly"].includes(choice));
+      assert.notEqual(correct, -1);
+      assert.equal(puzzles.answer(question.id, correct), "next");
+      found.add(question.prompt);
+    }
+  } finally { Math.random = random; }
+  assert.deepEqual([...found].sort(), ["Which is a noun?", "Which is an adjective?"].sort());
+});
 
 test("three correct answers escape without repeating a question", () => {
   const puzzles = puzzlesInOrder();
