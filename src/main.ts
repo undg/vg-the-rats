@@ -10,13 +10,14 @@ import { createCatItems } from "./cat-items";
 import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
+import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
 type Rat = { id: string; name: string; color: string; x: number; z: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null; relax?: CatRelaxation } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const savedColor = localStorage.getItem("rat-color");
@@ -46,6 +47,8 @@ const status = document.querySelector<HTMLElement>("#status")!;
 const score = document.querySelector<HTMLElement>("#score")!;
 const players = document.querySelector<HTMLElement>("#players")!;
 const restart = document.querySelector<HTMLButtonElement>("#restart")!;
+const gameHint = document.querySelector<HTMLElement>("#game-hint")!;
+const updateLeaderboard = createLeaderboard();
 const zoom = document.querySelector<HTMLSelectElement>("#zoom")!;
 for (const [index] of zoomLevels.entries()) {
   const level = String(index + 1);
@@ -53,14 +56,14 @@ for (const [index] of zoomLevels.entries()) {
 }
 zoom.value = String(savedZoomLevel(localStorage.getItem("camera-zoom")));
 zoom.addEventListener("change", () => localStorage.setItem("camera-zoom", zoom.value));
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x92c8d1);
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
 function setZoomLevel(level: number) {
   zoom.value = String(clampZoomLevel(level));
   localStorage.setItem("camera-zoom", zoom.value);
 }
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x92c8d1);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 20, 18);
 camera.lookAt(0, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -227,10 +230,6 @@ window.addEventListener("blur", () => { activePointer = undefined; pointerTarget
 const raycaster = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let activePointer: number | undefined;
-function pointOnFloor(event: { clientX: number; clientY: number }) {
-  const bounds = renderer.domElement.getBoundingClientRect();
-  const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
 const touches = new Map<number, { x: number; y: number }>();
 let pinching = false;
 let pinch: { distance: number; level: number } | undefined;
@@ -243,6 +242,10 @@ renderer.domElement.addEventListener("wheel", (event) => {
   event.preventDefault();
   setZoomLevel(Number(zoom.value) + Math.sign(event.deltaY));
 }, { passive: false });
+function pointOnFloor(event: { clientX: number; clientY: number }) {
+  const bounds = renderer.domElement.getBoundingClientRect();
+  const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
   ground.constant = ownRatState === "roof" ? -2 : 0;
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
@@ -252,10 +255,6 @@ function steer(event: PointerEvent) {
   sendMove();
 }
 renderer.domElement.addEventListener("pointerdown", (event) => {
-  if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
-  if (!started) {
-    const point = pointOnFloor(event);
-    if (!spawn || !point || Math.abs(point.x) > RAT_LIMIT_X || Math.abs(point.z) > RAT_LIMIT_Z || isBlocked(point, OBSTACLES, RAT_RADIUS)) return;
   if (event.pointerType === "touch") {
     touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
     renderer.domElement.setPointerCapture(event.pointerId);
@@ -270,9 +269,15 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     }
     if (pinching) return;
   }
+  if (activePointer !== undefined || (event.pointerType === "mouse" && event.button !== 0)) return;
+  if (!started) {
+    const point = pointOnFloor(event);
+    if (!spawn || !point || Math.abs(point.x) > RAT_LIMIT_X || Math.abs(point.z) > RAT_LIMIT_Z || isBlocked(point, OBSTACLES, RAT_RADIUS)) return;
     spawn(point.x, point.z);
     started = true;
+    gameHint.hidden = true;
   }
+  gameHint.hidden = true;
   activePointer = event.pointerId;
   renderer.domElement.setPointerCapture(event.pointerId);
   steer(event);
@@ -288,21 +293,21 @@ renderer.domElement.addEventListener("pointermove", (event) => {
   if (event.pointerId === activePointer) steer(event);
 });
 function stopPointer(event: PointerEvent) {
-  if (event.pointerId !== activePointer) return;
-  activePointer = undefined;
-  pointerTarget = undefined;
-  sendMove();
-}
-renderer.domElement.addEventListener("pointerup", stopPointer);
   if (touches.delete(event.pointerId) && pinching) {
     pinch = touches.size === 2 ? { distance: touchDistance(), level: Number(zoom.value) } : undefined;
     if (touches.size === 0) pinching = false;
     return;
   }
+  if (event.pointerId !== activePointer) return;
+  activePointer = undefined;
+  pointerTarget = undefined;
+  pointerScreen = undefined;
+  sendMove();
+}
+renderer.domElement.addEventListener("pointerup", stopPointer);
 renderer.domElement.addEventListener("pointercancel", stopPointer);
 renderer.domElement.addEventListener("lostpointercapture", stopPointer);
 
-  pointerScreen = undefined;
 async function connect() {
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -329,10 +334,12 @@ async function connect() {
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("resume", ({ state }: { state: Rat["state"] | null }) => {
       started = state !== null;
-      ownRatState = state ?? undefined;
       if (started) sendColor(selectedColor);
       spawn = state === null ? spawnPlayer : undefined;
       status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
+      gameHint.hidden = state !== null && state !== "roof";
+      gameHint.textContent = state === "roof" ? "Hold to walk off the cage" : "Tap or click to start";
+      ownRatState = state ?? undefined;
     });
     room.onDrop(() => {
       clearTimeout(answerTimer);
@@ -342,6 +349,7 @@ async function connect() {
       spawn = undefined;
       ownRatState = undefined;
       puzzle.hidden = true;
+      gameHint.hidden = true;
       status.textContent = "Reconnecting…";
     });
     room.onReconnect(() => resumeAfterReconnect(room, (token) => localStorage.setItem("rat-reconnection-token", token)));
@@ -356,14 +364,17 @@ async function connect() {
       activePointer = undefined;
       pointerTarget = undefined;
       ownRat = undefined;
-      ownRatState = undefined;
       followCat = false;
       score.hidden = true;
       started = false;
       spawn = spawnPlayer;
       const mesh = meshes.get(room.sessionId);
       if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
+      cagedMovement.delete(room.sessionId);
       puzzle.hidden = true;
+      ownRatState = undefined;
+      gameHint.textContent = "Tap or click to start";
+      gameHint.hidden = false;
       choices.replaceChildren();
       progress.classList.remove("solved");
       status.textContent = "Watching. Tap or click the room to spawn.";
@@ -376,10 +387,14 @@ async function connect() {
       if (result === "escaped") {
         puzzle.hidden = true;
         ownRatState = "roof";
+        gameHint.textContent = "Hold to walk off the cage";
+        gameHint.hidden = false;
         return;
       }
       if (!question) return;
       puzzle.hidden = false;
+      ownRatState = undefined;
+      gameHint.hidden = true;
       progress.textContent = `Escape progress: ${question.solved} / ${question.total}`;
       escapeRat.style.left = `calc((100% - 2rem) * ${question.solved / question.total})`;
       if (result === "next") {
@@ -432,6 +447,7 @@ async function connect() {
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
         ratMaterials.get(mesh)!.color.set(rat.color);
+        updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
         if (rat.state === "caged") {
           const index = cagedIds.indexOf(rat.id);
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
@@ -440,8 +456,8 @@ async function connect() {
           setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
           mesh.rotation.y = cat.rotation.y + Math.PI / 2;
         } else {
+          cagedMovement.delete(rat.id);
           const p = rat.jumpProgress ?? 0;
-        updateEscapeLabel(mesh, undefined);
           const height = rat.state === "roof" ? 2 : rat.state === "jumping" ? 2 * (1 - p) + Math.sin(Math.PI * p) * .8 : 0;
           setPositionTarget(mesh, rat.x, height, rat.z);
         }
@@ -452,15 +468,15 @@ async function connect() {
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;
-          cagedMovement.delete(rat.id);
           status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Hold to walk off the cage." : "Connected";
         }
       }
       if (pointerTarget) sendMove();
       players.textContent = "Rats: " + rats.map((rat) => rat.name + (rat.id === room.sessionId ? " (you)" : "")).join(", ");
+      updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; spawn = undefined; sendMoveWith = () => {}; sendColor = () => {}; });
+    room.onLeave(() => { updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; spawn = undefined; sendMoveWith = () => {}; sendColor = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }
