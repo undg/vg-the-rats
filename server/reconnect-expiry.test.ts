@@ -38,13 +38,19 @@ test("an expired reservation starts a fresh player", { timeout: 10000 }, async (
     room.connection.close(1000);
     await expiry;
     await assert.rejects(client.reconnect(token));
-    fresh = await joinOrReconnect(client, token);
+    fresh = await joinOrReconnect(client, token, { name: "Saved name", color: "#ad7fd4" });
     fresh.onMessage("world", () => {});
     fresh.onMessage("puzzle", () => {});
     const resumed = new Promise<{ state: string | null }>((resolve) => fresh!.onMessage("resume", resolve));
+    const profile = new Promise<{ name: string; color: string }>((resolve) => fresh!.onMessage("world", (world) => {
+      const rat = world.rats.find((item: { id: string }) => item.id === fresh!.sessionId);
+      if (rat) resolve(rat);
+    }));
     fresh.send("resume");
     assert.equal((await resumed).state, "roof");
     assert.notEqual(fresh.sessionId, room.sessionId);
+    const { name, color } = await profile;
+    assert.deepEqual({ name, color }, { name: "Saved name", color: "#ad7fd4" });
   } finally {
     await fresh?.leave();
     await observer?.leave();

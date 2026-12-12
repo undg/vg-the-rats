@@ -303,15 +303,15 @@ async function connect() {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
     const token = localStorage.getItem("rat-reconnection-token");
-    const room = await joinOrReconnect(client, token);
+    const room = await joinOrReconnect(client, token, { name: nameInput.value.trim(), color: selectedColor });
     localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
     status.textContent = "Connecting…";
-    const sendProfile = () => {
+    const saveName = () => {
       const name = nameInput.value.trim();
       localStorage.setItem("rat-name", name);
-      room.send("profile", { name, color: selectedColor });
+      room.send("profile", { name });
     };
-    nameInput.addEventListener("change", sendProfile);
+    nameInput.addEventListener("change", saveName);
     sendMoveWith = (x, z) => room.send("move", { x, z });
     sendColor = (color) => room.send("color", color);
     const puzzle = document.querySelector<HTMLElement>("#puzzle")!;
@@ -324,7 +324,6 @@ async function connect() {
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "cage" | "fireplace" | "sofa" }) => {
       started = state !== null;
-      if (started) sendProfile();
       status.textContent = state === null ? "Waiting for your rat…" : "Connected";
       gameHint.hidden = state !== "roof";
       gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa" : surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "";
@@ -466,7 +465,7 @@ async function connect() {
       updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { nameInput.removeEventListener("change", sendProfile); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColor = () => {}; });
+    room.onLeave(() => { nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColor = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

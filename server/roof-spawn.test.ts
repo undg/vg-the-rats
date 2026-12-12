@@ -6,6 +6,7 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Client, type Room } from "@colyseus/sdk";
 import { type Rat } from "./game";
 import { GameRoom } from "./room";
+import { joinOrReconnect } from "../src/reconnection";
 
 type Snapshot = Rat & { y: number; color: string; escapeProgress?: unknown };
 type World = { rats: Snapshot[]; cat: { carrying: string | null } };
@@ -92,7 +93,7 @@ test("roof reconnect reserves its slot, profile changes cannot teleport, and res
     third.onMessage("world", () => {});
     const newcomer = await nextRat(third, third.sessionId);
     assert.notDeepEqual([newcomer.x, newcomer.z], [before.x, before.z]);
-    returned = await client.reconnect(token);
+    returned = await joinOrReconnect(client, token, { name: "Stale browser name", color: "#6a9fdf" });
     returned.onMessage("puzzle", () => {});
     const resumed = new Promise<unknown>((resolve) => returned!.onMessage("resume", resolve));
     const restored = nextRat(returned, id);
