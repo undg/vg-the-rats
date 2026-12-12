@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CAT_ITEMS } from "../shared/level";
+import { createSofa } from "./sofa";
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color });
 const bowlMaterial = material(0x5f9fb9);
@@ -61,6 +62,7 @@ const factories: Record<(typeof CAT_ITEMS)[number]["type"], () => THREE.Group> =
   "milk-bowl": createMilkBowl,
   "cat-bed": createCatBed,
   fireplace: createFireplace,
+  sofa: createSofa,
 };
 
 export function createCatItems() {

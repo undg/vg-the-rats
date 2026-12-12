@@ -7,7 +7,7 @@ import { createCatItems } from "./cat-items";
 
 test("cat items are placed inside their shared collision boxes", () => {
   const models = createCatItems();
-  assert.equal(models.children.length, 3);
+  assert.equal(models.children.length, CAT_ITEMS.length);
   for (const [index, item] of CAT_ITEMS.entries()) {
     const bounds = new Box3().setFromObject(models.children[index]);
     const center = bounds.getCenter(new Vector3());
