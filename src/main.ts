@@ -5,6 +5,7 @@ import { CAGE, LEVEL, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "..
 import { isBlocked } from "../shared/collision";
 import { createCage } from "./cage";
 import { createCatItems } from "./cat-items";
+import { savedZoomLevel, zoomLevels } from "./camera-zoom";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import "./style.css";
@@ -13,7 +14,7 @@ type Rat = { id: string; name: string; color: string; x: number; z: number; stat
 type World = { rats: Rat[]; cat: { x: number; z: number; carrying: string | null } };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
-app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"><option value="close">Close</option><option value="normal">Normal</option><option value="far">Far</option></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
+app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section>';
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const savedColor = localStorage.getItem("rat-color");
@@ -44,9 +45,11 @@ const score = document.querySelector<HTMLElement>("#score")!;
 const players = document.querySelector<HTMLElement>("#players")!;
 const restart = document.querySelector<HTMLButtonElement>("#restart")!;
 const zoom = document.querySelector<HTMLSelectElement>("#zoom")!;
-const zoomLevels: Record<string, number> = { close: .7, normal: 1, far: 1.4 };
-const savedZoom = localStorage.getItem("camera-zoom");
-zoom.value = savedZoom && Object.hasOwn(zoomLevels, savedZoom) ? savedZoom : "normal";
+for (const [index] of zoomLevels.entries()) {
+  const level = String(index + 1);
+  zoom.add(new Option(level, level));
+}
+zoom.value = String(savedZoomLevel(localStorage.getItem("camera-zoom")));
 zoom.addEventListener("change", () => localStorage.setItem("camera-zoom", zoom.value));
 
 const scene = new THREE.Scene();
@@ -151,7 +154,7 @@ renderer.setAnimationLoop((time) => {
   }
   const follow = started && ownRat ? ownRat.position : scene.position;
   cameraTarget.lerp(new THREE.Vector3(follow.x, 0, follow.z), 1 - Math.exp(-5 * dt));
-  const distance = zoomLevels[zoom.value];
+  const distance = zoomLevels[Number(zoom.value) - 1];
   camera.position.set(cameraTarget.x, 20 * distance, cameraTarget.z + 18 * distance);
   camera.lookAt(cameraTarget);
   camera.updateMatrixWorld();
