@@ -1,6 +1,6 @@
 import { ErrorCode, MatchMakeError, type Client, type Room } from "@colyseus/sdk";
 
-export async function joinOrReconnect(client: Client, token: string | null, profile?: { name: string; color: string }) {
+export async function joinOrReconnect(client: Client, token: string | null, profile?: { name: string; color: string; level?: number }) {
   if (!token) return client.joinOrCreate("game", profile);
   try {
     return await client.reconnect(token);

@@ -17,6 +17,8 @@ npm run dev
 
 Open the Vite network address printed in the terminal on each device on the same LAN. Allow ports 5173 and 2567 through the host firewall if needed. The development server is intended for a trusted local network, not public deployment.
 
+The ☰ menu lists 20 shared levels. Select a level to play it, or choose **Design** to edit it. In the designer, select and drag objects, rotate them by 90°, and add or remove walls and cat beds. The cage, cat, sofa, fireplace, and milk bowl cannot be removed. Saving restarts that level for its players and resets their scores and puzzle progress. Saved levels persist in `data/levels`; set `LEVEL_DATA_DIR` on the server to use another directory. A conflicting save is rejected rather than silently overwriting a newer design.
+
 ## Plan
 
 - [x] Set up the browser project with TypeScript, Vite, Three.js, and Colyseus.
@@ -60,8 +62,8 @@ Saving a level restarts its active game: players return to the cage roof with sc
 - [x] Inspect the existing game, room, object, and rendering architecture; agree on level storage, session boundaries, and editor interaction. Start with 90° rotation and revision-checked saves.
 - [x] Define and validate a shared level format with 20 stable slots, required objects, movable and rotatable objects, and no enforced placement padding. Test malformed data and object constraints.
 - [x] Persist levels on the server across restarts; load defaults for new slots without overwriting existing designs. The server exposes revision-checked level storage; `LEVEL_DATA_DIR` overrides the default `data/levels` directory.
-- [!] Load the selected level in its own multiplayer game, applying object positions and rotations consistently to rendering, collisions, navigation, spawning, scoring, and cat behavior.
-- [ ] Add the level list and selection to the hamburger menu, with a designer button beside each level.
-- [ ] Build the designer: object palette, selection, placement, movement, rotation, removal, and required-object protection for mouse and touch.
-- [ ] Save designs to the server and reload players in the affected level without disrupting other levels. Test multiplayer and reconnect behavior.
-- [ ] Playtest editing, saving, switching levels, and live reload on desktop and mobile; adjust usability and document the workflow.
+- [x] Load the selected level in its own multiplayer game, applying object positions and rotations consistently to rendering, collisions, navigation, spawning, scoring, and cat behavior. Automated geometry and room tests pass.
+- [x] Add the level list and selection to the hamburger menu, with a designer button beside each level.
+- [x] Build the designer: object palette, selection, placement, movement, rotation, removal, and required-object protection for mouse and touch.
+- [x] Save designs to the server and reload players in the affected level without disrupting other levels. Automated room isolation and reset test passes.
+- [!] Playtest editing, saving, switching levels, and live reload on desktop and mobile; adjust usability. Browser playtesting has not yet been performed.

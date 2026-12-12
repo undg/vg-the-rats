@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
-import { CAGE, CAT_ITEMS, LEVEL } from "../shared/level";
+import { LEVEL } from "../shared/level";
+import { defaultLevelDesign, LEVEL_SLOT_COUNT, type LevelDesign } from "../shared/level-design";
+import { openDesigner } from "./designer";
 import type { CatRelaxation } from "../shared/cat-activity";
-import { createCage } from "./cage";
-import { createCatItems } from "./cat-items";
+import { createLevelObjects } from "./cat-items";
 import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
@@ -17,6 +18,26 @@ type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: st
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><fieldset id="colors"><legend>Rat color</legend></fieldset><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button or touch the room to steer toward that point.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
+const requestedLevel = Number(new URLSearchParams(location.search).get("level") ?? 1);
+const levelSlot = Number.isInteger(requestedLevel) && requestedLevel >= 1 && requestedLevel <= LEVEL_SLOT_COUNT ? requestedLevel : 1;
+const levelList = document.createElement("div");
+levelList.className = "level-list";
+const heading = document.createElement("strong");
+heading.textContent = "Levels";
+levelList.append(heading);
+for (let slot = 1; slot <= LEVEL_SLOT_COUNT; slot++) {
+  const row = document.createElement("div");
+  const play = document.createElement("a");
+  play.href = `?level=${slot}`;
+  play.textContent = `Level ${slot}${slot === levelSlot ? " (current)" : ""}`;
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.textContent = "Design";
+  edit.addEventListener("click", () => { void openDesigner(slot).catch(() => { status.textContent = "Could not open level designer"; }); });
+  row.append(play, edit);
+  levelList.append(row);
+}
+document.querySelector(".menu")!.append(levelList);
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 nameInput.value = localStorage.getItem("rat-name") || "";
 const savedColor = localStorage.getItem("rat-color");
@@ -79,7 +100,19 @@ for (const [x, z, w, d] of [[0, -LEVEL.depth / 2, LEVEL.width, .3], [0, LEVEL.de
   wall.position.set(x, .5, z);
   scene.add(wall);
 }
-scene.add(createCage(), createCatItems());
+let cagePosition = { x: 0, z: 0 };
+let levelObjects = createLevelObjects(defaultLevelDesign());
+scene.add(levelObjects);
+function displayLevel(design: LevelDesign) {
+  const cage = design.objects.find((object) => object.type === "cage")!;
+  const catMarker = design.objects.find((object) => object.type === "cat")!;
+  cagePosition = { x: cage.x, z: cage.z };
+  cat.rotation.y = catMarker.rotation * Math.PI / 180;
+  scene.remove(levelObjects);
+  levelObjects.traverse((object) => { if (object instanceof THREE.Mesh) object.geometry.dispose(); });
+  levelObjects = createLevelObjects(design);
+  scene.add(levelObjects);
+}
 const pink = new THREE.MeshStandardMaterial({ color: 0xe99c9e });
 const dark = new THREE.MeshStandardMaterial({ color: 0x302b31 });
 const cream = new THREE.MeshStandardMaterial({ color: 0xffe4bf });
@@ -186,7 +219,7 @@ renderer.setAnimationLoop((time) => {
     const mesh = meshes.get(id);
     if (!mesh) continue;
     moveCagedRat(movement, dt);
-    mesh.position.set(CAGE.x + movement.x, .2, CAGE.z + movement.z);
+    mesh.position.set(cagePosition.x + movement.x, .2, cagePosition.z + movement.z);
     mesh.rotation.y = movement.angle;
   }
   const follow = followCat ? cat.position : started && ownRat ? ownRat.position : scene.position;
@@ -302,9 +335,11 @@ async function connect() {
   try {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const client = new Client(`${protocol}//${location.host}/colyseus`);
-    const token = localStorage.getItem("rat-reconnection-token");
-    const room = await joinOrReconnect(client, token, { name: nameInput.value.trim(), color: selectedColor });
-    localStorage.setItem("rat-reconnection-token", room.reconnectionToken);
+    const tokenKey = `rat-reconnection-token-${levelSlot}`;
+    const token = localStorage.getItem(tokenKey) ?? (levelSlot === 1 ? localStorage.getItem("rat-reconnection-token") : null);
+    const room = await joinOrReconnect(client, token, { name: nameInput.value.trim(), color: selectedColor, level: levelSlot });
+    localStorage.setItem(tokenKey, room.reconnectionToken);
+    if (levelSlot === 1) localStorage.removeItem("rat-reconnection-token");
     status.textContent = "Connecting…";
     const saveName = () => {
       const name = nameInput.value.trim();
@@ -322,6 +357,7 @@ async function connect() {
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
     let selectedAnswer: HTMLButtonElement | undefined;
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
+    room.onMessage("level", ({ design }: { design: LevelDesign }) => displayLevel(design));
     room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "cage" | "fireplace" | "sofa" }) => {
       started = state !== null;
       status.textContent = state === null ? "Waiting for your rat…" : "Connected";
@@ -341,7 +377,7 @@ async function connect() {
       gameHint.hidden = true;
       status.textContent = "Reconnecting…";
     });
-    room.onReconnect(() => resumeAfterReconnect(room, (token) => localStorage.setItem("rat-reconnection-token", token)));
+    room.onReconnect(() => resumeAfterReconnect(room, (token) => localStorage.setItem(tokenKey, token)));
     restart.addEventListener("click", () => {
       restart.disabled = true;
       room.send("reset");

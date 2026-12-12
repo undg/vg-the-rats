@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
 import { createSofa } from "./sofa";
 import { createInteriorWallSegment } from "./interior-wall";
+import { createCage } from "./cage";
+import type { LevelDesign } from "../shared/level-design";
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color });
 const bowlMaterial = material(0x5f9fb9);
@@ -65,6 +67,18 @@ const factories: Record<(typeof CAT_ITEMS)[number]["type"], () => THREE.Group> =
   fireplace: createFireplace,
   sofa: createSofa,
 };
+
+export function createLevelObjects(design: LevelDesign) {
+  const items = new THREE.Group();
+  for (const object of design.objects) {
+    if (object.type === "cat") continue;
+    const mesh = object.type === "cage" ? createCage() : object.type === "wall" ? createInteriorWallSegment(object.length!) : factories[object.type]();
+    mesh.position.set(object.x, 0, object.z);
+    mesh.rotation.y = object.rotation * Math.PI / 180;
+    items.add(mesh);
+  }
+  return items;
+}
 
 export function createCatItems() {
   const items = new THREE.Group();
