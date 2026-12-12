@@ -11,13 +11,21 @@ test("collision boxes stop fast movement and allow sliding along their edges", (
   assert.equal(isBlocked({ x: 6, z: 1 }, boxes, .5), true);
 });
 
-test("a free rat cannot walk through the cage", () => {
+test("steering a free rat into the cage climbs onto its roof instead of walking through it", () => {
   const rat: Rat = { id: "a", name: "Rat", x: -4, z: 0, dx: 1, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
   const cat: Cat = { x: -15, z: -15, carrying: null, speed: CAT_START_SPEED };
   const rats = new Map([[rat.id, rat]]);
-  for (let i = 0; i < 20; i++) updateGame(rats, cat, .05);
+  for (let i = 0; i < 20 && rat.state === "free"; i++) updateGame(rats, cat, .05);
+  assert.equal(rat.state, "jumping");
   assert.ok(Math.abs(rat.x + 2.65) < 1e-9);
+  updateGame(rats, cat, .2);
+  assert.equal(rat.state, "jumping");
+  updateGame(rats, cat, .2);
+  assert.equal(rat.state, "roof");
+  assert.equal(rat.surface, "cage");
+  assert.ok(rat.x > -2.2);
   assert.equal(rat.z, 0);
+  assert.equal(cat.carrying, null);
 });
 
 test("cat walks around the cage to catch a rat on the other side", () => {

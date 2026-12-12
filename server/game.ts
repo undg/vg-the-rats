@@ -4,7 +4,8 @@ import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 export { CAGE } from "../shared/level";
 
-export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; surface?: "fireplace"; jumpEndSurface?: "fireplace"; jumpStartY?: number; jumpEndY?: number };
+type Surface = "cage" | "fireplace";
+export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; surface?: Surface; jumpEndSurface?: Surface; jumpStartY?: number; jumpEndY?: number; jumpDuration?: number };
 export type Cat = { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
@@ -13,6 +14,10 @@ const CAGED_MULTIPLIER = 7;
 const SAFE_SURFACE_MULTIPLIER = 3;
 export const FIREPLACE_HEIGHT = 3.25;
 const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
+const raisedSurfaces = [
+  { ...CAGE, width: 4.4, depth: 4.4, surface: "cage", height: 2 },
+  { ...fireplace, surface: "fireplace", height: FIREPLACE_HEIGHT },
+] as const;
 const MILK_BOWL_MULTIPLIER = 670;
 const MILK_BOWL_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
@@ -30,15 +35,16 @@ export function isRatOnFloor(rat: Rat) {
 }
 
 export function ratHeight(rat: Rat) {
-  if (rat.state === "roof") return rat.surface === "fireplace" ? FIREPLACE_HEIGHT : 2;
+  if (rat.state === "roof") return raisedSurfaces.find((item) => item.surface === (rat.surface ?? "cage"))!.height;
   if (rat.state !== "jumping") return 0;
   const progress = rat.jumpProgress ?? 0;
   return (rat.jumpStartY ?? 2) * (1 - progress) + (rat.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
 }
 
-function startJump(rat: Rat, end: { x: number; z: number }, endSurface?: "fireplace") {
+function startJump(rat: Rat, end: { x: number; z: number }, endSurface?: Surface) {
   rat.jumpStartY = ratHeight(rat);
-  rat.jumpEndY = endSurface === "fireplace" ? FIREPLACE_HEIGHT : 0;
+  rat.jumpEndY = raisedSurfaces.find((item) => item.surface === endSurface)?.height ?? 0;
+  rat.jumpDuration = .4;
   rat.jumpStart = { x: rat.x, z: rat.z };
   rat.jumpEnd = end;
   rat.jumpEndSurface = endSurface;
@@ -68,7 +74,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
       rat.score = Math.max(0, rat.score - SCORE_RATE * multiplier * dt);
     }
     if (rat.state === "jumping") {
-      rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
+      rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / (rat.jumpDuration ?? .8));
       if (rat.jumpStart && rat.jumpEnd) {
         rat.x = rat.jumpStart.x + (rat.jumpEnd.x - rat.jumpStart.x) * rat.jumpProgress;
         rat.z = rat.jumpStart.z + (rat.jumpEnd.z - rat.jumpStart.z) * rat.jumpProgress;
@@ -77,19 +83,19 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
         rat.state = rat.jumpEndSurface ? "roof" : "free";
         rat.surface = rat.jumpEndSurface;
         delete rat.jumpProgress; delete rat.jumpStart; delete rat.jumpEnd;
-        delete rat.jumpEndSurface; delete rat.jumpStartY; delete rat.jumpEndY;
+        delete rat.jumpEndSurface; delete rat.jumpStartY; delete rat.jumpEndY; delete rat.jumpDuration;
       }
       continue;
     }
     if (!isRatOnFloor(rat) && rat.state !== "roof") continue;
-    const targetX = rat.dx * 5, targetZ = rat.dz * 5;
+    const targetX = rat.dx * 5.5, targetZ = rat.dz * 5.5;
     const changeX = targetX - rat.vx, changeZ = targetZ - rat.vz;
     const change = Math.hypot(changeX, changeZ);
     const factor = change > 0 ? Math.min(1, 20 * dt / change) : 0;
     rat.vx += changeX * factor;
     rat.vz += changeZ * factor;
     if (rat.state === "roof") {
-      const surface = rat.surface === "fireplace" ? fireplace : { ...CAGE, width: 4.4, depth: 4.4 };
+      const surface = raisedSurfaces.find((item) => item.surface === (rat.surface ?? "cage"))!;
       const minX = surface.x - surface.width / 2, maxX = surface.x + surface.width / 2;
       const minZ = surface.z - surface.depth / 2, maxZ = surface.z + surface.depth / 2;
       const nextX = Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, rat.x + rat.vx * dt));
@@ -116,19 +122,22 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     const next = moveWithCollisions(rat, rat.vx * dt, rat.vz * dt, OBSTACLES, RAT_RADIUS);
     rat.x = Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, next.x));
     rat.z = Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, next.z));
-    const minX = fireplace.x - fireplace.width / 2, maxX = fireplace.x + fireplace.width / 2;
-    const minZ = fireplace.z - fireplace.depth / 2, maxZ = fireplace.z + fireplace.depth / 2;
-    const onXFace = rat.z > minZ - RAT_RADIUS && rat.z < maxZ + RAT_RADIUS
-      && ((Math.abs(rat.x - (minX - RAT_RADIUS)) < 1e-9 && rat.dx > 0 && rat.vx > 0)
-        || (Math.abs(rat.x - (maxX + RAT_RADIUS)) < 1e-9 && rat.dx < 0 && rat.vx < 0));
-    const onZFace = rat.x > minX - RAT_RADIUS && rat.x < maxX + RAT_RADIUS
-      && ((Math.abs(rat.z - (minZ - RAT_RADIUS)) < 1e-9 && rat.dz > 0 && rat.vz > 0)
-        || (Math.abs(rat.z - (maxZ + RAT_RADIUS)) < 1e-9 && rat.dz < 0 && rat.vz < 0));
-    if (dt > 0 && (onXFace || onZFace)) {
-      startJump(rat, {
-        x: Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, Math.max(minX + .1, Math.min(maxX - .1, rat.x)))),
-        z: Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, Math.max(minZ + .1, Math.min(maxZ - .1, rat.z)))),
-      }, "fireplace");
+    for (const surface of raisedSurfaces) {
+      const minX = surface.x - surface.width / 2, maxX = surface.x + surface.width / 2;
+      const minZ = surface.z - surface.depth / 2, maxZ = surface.z + surface.depth / 2;
+      const onXFace = rat.z > minZ - RAT_RADIUS && rat.z < maxZ + RAT_RADIUS
+        && ((Math.abs(rat.x - (minX - RAT_RADIUS)) < 1e-9 && rat.dx > 0 && rat.vx > 0)
+          || (Math.abs(rat.x - (maxX + RAT_RADIUS)) < 1e-9 && rat.dx < 0 && rat.vx < 0));
+      const onZFace = rat.x > minX - RAT_RADIUS && rat.x < maxX + RAT_RADIUS
+        && ((Math.abs(rat.z - (minZ - RAT_RADIUS)) < 1e-9 && rat.dz > 0 && rat.vz > 0)
+          || (Math.abs(rat.z - (maxZ + RAT_RADIUS)) < 1e-9 && rat.dz < 0 && rat.vz < 0));
+      if (dt > 0 && (onXFace || onZFace)) {
+        startJump(rat, {
+          x: Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, Math.max(minX + .1, Math.min(maxX - .1, rat.x)))),
+          z: Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, Math.max(minZ + .1, Math.min(maxZ - .1, rat.z)))),
+        }, surface.surface);
+        break;
+      }
     }
   }
 

@@ -31,9 +31,9 @@ for (const [x, z, dx, dz] of [
     assert.equal(ratHeight(rat), 0);
     assert.equal(rat.jumpEndSurface, "fireplace");
     const score = rat.score;
-    updateGame(rats, cat, .4);
+    updateGame(rats, cat, .2);
     assert.ok(Math.abs(ratHeight(rat) - (FIREPLACE_HEIGHT / 2 + .8)) < 1e-9);
-    updateGame(rats, cat, .4);
+    updateGame(rats, cat, .2);
     assert.equal(rat.state, "roof");
     assert.equal(rat.surface, "fireplace");
     assert.equal(ratHeight(rat), FIREPLACE_HEIGHT);
@@ -71,9 +71,9 @@ test("walking off the fireplace descends and keeps walking away without jumping 
   assert.ok(Math.abs(rat.z - front) < 1e-9);
   assert.equal(ratHeight(rat), FIREPLACE_HEIGHT);
   const score = rat.score;
-  updateGame(rats, cat, .4);
+  updateGame(rats, cat, .2);
   assert.ok(Math.abs(ratHeight(rat) - (FIREPLACE_HEIGHT / 2 + .8)) < 1e-9);
-  updateGame(rats, cat, .4);
+  updateGame(rats, cat, .2);
   assert.equal(rat.state, "free");
   assert.equal(rat.surface, undefined);
   assert.equal(ratHeight(rat), 0);

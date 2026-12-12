@@ -93,12 +93,12 @@ for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [Math.SQRT1_2, Math.SQ
     const launchScore = rat.score;
     assert.ok(Math.abs(Math.max(Math.abs(rat.x), Math.abs(rat.z)) - 2.2) < 1e-10);
     const start = { ...rat.jumpStart! }, end = { ...rat.jumpEnd! };
-    updateGame(rats, cat, .4);
+    updateGame(rats, cat, .2);
     assert.ok(Math.abs(rat.x - (start.x + end.x) / 2) < 1e-10);
     assert.ok(Math.abs(rat.z - (start.z + end.z) / 2) < 1e-10);
     // Releasing input in flight must stop walking after landing, not cancel the jump.
     rat.dx = rat.dz = 0;
-    updateGame(rats, cat, .4);
+    updateGame(rats, cat, .2);
     assert.equal(rat.state, "free");
     assert.equal(rat.score, launchScore);
     assert.deepEqual({ x: rat.x, z: rat.z }, end);
