@@ -13,3 +13,4 @@ export const RAT_RADIUS = .45;
 export const CAT_RADIUS = .6;
 export const RAT_LIMIT_X = LEVEL.width / 2 - LEVEL.margin;
 export const RAT_LIMIT_Z = LEVEL.depth / 2 - LEVEL.margin;
+export const CAT_BOUNDS = { minX: -RAT_LIMIT_X, maxX: RAT_LIMIT_X, minZ: -RAT_LIMIT_Z, maxZ: RAT_LIMIT_Z } as const;

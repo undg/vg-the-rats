@@ -1,4 +1,4 @@
-import { CAGE, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_BOUNDS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import { moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
@@ -90,7 +90,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   delete cat.relax;
   const destination = nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
   if (!destination) return;
-  const waypoint = nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS);
+  const waypoint = nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
   if (!waypoint) return;
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);

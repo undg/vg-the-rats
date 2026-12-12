@@ -1,5 +1,5 @@
 import { isBlocked, moveWithCollisions, nextWaypoint } from "../shared/collision";
-import { CAT_ITEMS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z } from "../shared/level";
+import { CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z } from "../shared/level";
 import type { CatActivity, CatRelaxation } from "../shared/cat-activity";
 import type { Cat } from "./game";
 
@@ -29,7 +29,7 @@ export function relaxCat(cat: Cat, dt: number, random: () => number = Math.rando
     if (cat.relax.remaining <= 0) cat.relax = chooseActivity(cat.relax.activity, random);
     return;
   }
-  const waypoint = nextWaypoint(cat, cat.relax.destination, OBSTACLES, CAT_RADIUS);
+  const waypoint = nextWaypoint(cat, cat.relax.destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
   if (!waypoint) { cat.relax = chooseActivity(cat.relax.activity, random); return; }
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
