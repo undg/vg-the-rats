@@ -82,6 +82,38 @@ test("adjective and noun questions accept the matching word", () => {
   assert.deepEqual([...found].sort(), ["Which is a noun?", "Which is an adjective?"].sort());
 });
 
+test("expanded puzzles are reachable and keep their answers when choices are shuffled", () => {
+  const expected = new Map([
+    ["Opposite of shallow?", "deep"],
+    ["Rhymes with boat?", "goat"],
+    ["Plural of tooth?", "teeth"],
+    ["How many minutes are in an hour?", "60"],
+    ["A quarter of 12?", "3"],
+    ["Next: 30, 25, 20, ?", "15"],
+    ["Which animal is a mammal?", "dolphin"],
+    ["Which tool measures temperature?", "thermometer"],
+  ]);
+  const found = new Set<string>();
+  const random = Math.random;
+  try {
+    for (let i = 0; i < 1000; i++) {
+      Math.random = () => i / 1000;
+      const puzzles = new EscapePuzzles();
+      const question = puzzles.view();
+      const answer = expected.get(question.prompt);
+      if (answer === undefined) continue;
+      assert.equal(question.choices.length, 4);
+      assert.equal(new Set(question.choices).size, 4);
+      const correct = question.choices.indexOf(answer);
+      assert.notEqual(correct, -1, question.prompt);
+      assert.equal(puzzles.answer(question.id, (correct + 1) % 4), "wrong", question.prompt);
+      assert.equal(puzzles.answer(question.id, correct), "next", question.prompt);
+      found.add(question.prompt);
+    }
+  } finally { Math.random = random; }
+  assert.deepEqual([...found].sort(), [...expected.keys()].sort());
+});
+
 test("three correct answers escape without repeating a question", () => {
   const puzzles = puzzlesInOrder();
   const prompts = new Set<string>();
