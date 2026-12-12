@@ -200,6 +200,7 @@ let pointerScreen: { clientX: number; clientY: number } | undefined;
 let ownRat: THREE.Group | undefined;
 let followCat = false;
 let spawn: ((x: number, z: number) => void) | undefined;
+let ownRatState: Rat["state"] | undefined;
 let started = false;
 let sendMoveWith = (_x: number, _z: number) => {};
 function sendMove() {
@@ -225,6 +226,7 @@ function pointOnFloor(event: { clientX: number; clientY: number }) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
+  ground.constant = ownRatState === "roof" ? -2 : 0;
   return raycaster.ray.intersectPlane(ground, new THREE.Vector3()) ?? undefined;
 }
 function steer(event: PointerEvent) {
@@ -283,6 +285,7 @@ async function connect() {
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
     room.onMessage("resume", ({ state }: { state: Rat["state"] | null }) => {
       started = state !== null;
+      ownRatState = state ?? undefined;
       if (started) sendColor(selectedColor);
       spawn = state === null ? spawnPlayer : undefined;
       status.textContent = state === null ? "Watching. Tap or click the room to spawn." : "Connected";
@@ -293,6 +296,7 @@ async function connect() {
       activePointer = undefined;
       pointerTarget = undefined;
       spawn = undefined;
+      ownRatState = undefined;
       puzzle.hidden = true;
       status.textContent = "Reconnecting…";
     });
@@ -311,6 +315,7 @@ async function connect() {
       activePointer = undefined;
       pointerTarget = undefined;
       ownRat = undefined;
+      ownRatState = undefined;
       followCat = false;
       score.hidden = true;
       started = false;
@@ -328,19 +333,8 @@ async function connect() {
       const { result, question } = message;
       selectedAnswer = undefined;
       if (result === "escaped") {
-        progress.textContent = "Puzzles solved!";
-      cagedMovement.delete(room.sessionId);
-        escapeRat.style.left = "calc(100% - 2rem)";
-        progress.classList.remove("solved");
-        void progress.offsetWidth;
-        progress.classList.add("solved");
-        questionText.textContent = "Ready to jump?";
-        choices.replaceChildren();
-        const jump = document.createElement("button");
-        jump.textContent = "Jump!";
-        jump.addEventListener("click", () => { room.send("jump"); puzzle.hidden = true; });
-        choices.appendChild(jump);
-        feedback.textContent = "Jump when the coast is clear.";
+        puzzle.hidden = true;
+        ownRatState = "roof";
         return;
       }
       if (!question) return;
@@ -412,12 +406,13 @@ async function connect() {
         }
         if (rat.id === room.sessionId) {
           ownRat = mesh;
+          ownRatState = rat.state;
           followCat = rat.state === "caged";
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = false;
           cagedMovement.delete(rat.id);
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Choose when to jump." : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? "The cat caught you!" : rat.state === "roof" ? "Hold to walk off the cage." : "Connected";
         }
       }
       if (pointerTarget) sendMove();

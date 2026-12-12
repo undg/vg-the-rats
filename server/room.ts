@@ -38,7 +38,7 @@ export class GameRoom extends Room {
     });
     this.onMessage("move", (client, input: unknown) => {
       const rat = this.rats.get(client.sessionId);
-      if (!rat || rat.state !== "free" || typeof input !== "object" || input === null) return;
+      if (!rat || !["free", "roof", "jumping"].includes(rat.state) || typeof input !== "object" || input === null) return;
       const { x, z } = input as Record<string, unknown>;
       if (typeof x !== "number" || typeof z !== "number" || !Number.isFinite(x) || !Number.isFinite(z)) return;
       const length = Math.hypot(x, z);
@@ -59,12 +59,6 @@ export class GameRoom extends Room {
       } else {
         client.send("puzzle", { result, question: puzzles.view() });
       }
-    });
-    this.onMessage("jump", (client) => {
-      const rat = this.rats.get(client.sessionId);
-      if (!rat || rat.state !== "roof") return;
-      rat.state = "jumping";
-      rat.jumpProgress = 0;
     });
     this.setSimulationInterval((milliseconds) => {
       const dt = Math.min(milliseconds / 1000, 0.1);

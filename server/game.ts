@@ -4,12 +4,16 @@ import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 export { CAGE } from "../shared/level";
 
-export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStartX?: number };
+export type Rat = { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number } };
 export type Cat = { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
 const CAGED_MULTIPLIER = 7;
+
+export function isRatOnFloor(rat: Rat) {
+  return rat.state === "free";
+}
 
 export function placeRatOnRoof(rat: Rat, rats: Iterable<Rat>) {
   const occupied = new Set([...rats].filter((other) => other !== rat && other.state === "roof").map((other) => `${other.x},${other.z}`));
@@ -31,18 +35,42 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     else if (rat.state === "caged") rat.score = Math.max(0, rat.score - SCORE_RATE * CAGED_MULTIPLIER * dt);
     if (rat.state === "jumping") {
       rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
-      rat.jumpStartX ??= rat.x;
-      rat.x = rat.jumpStartX + (CAGE.x + 3 - rat.jumpStartX) * rat.jumpProgress;
-      if (rat.jumpProgress === 1) { rat.x = CAGE.x + 3; rat.state = "free"; delete rat.jumpProgress; delete rat.jumpStartX; }
+      if (rat.jumpStart && rat.jumpEnd) {
+        rat.x = rat.jumpStart.x + (rat.jumpEnd.x - rat.jumpStart.x) * rat.jumpProgress;
+        rat.z = rat.jumpStart.z + (rat.jumpEnd.z - rat.jumpStart.z) * rat.jumpProgress;
+      }
+      if (rat.jumpProgress === 1) { rat.state = "free"; delete rat.jumpProgress; delete rat.jumpStart; delete rat.jumpEnd; }
       continue;
     }
-    if (rat.state !== "free") continue;
+    if (!isRatOnFloor(rat) && rat.state !== "roof") continue;
     const targetX = rat.dx * 5, targetZ = rat.dz * 5;
     const changeX = targetX - rat.vx, changeZ = targetZ - rat.vz;
     const change = Math.hypot(changeX, changeZ);
     const factor = change > 0 ? Math.min(1, 20 * dt / change) : 0;
     rat.vx += changeX * factor;
     rat.vz += changeZ * factor;
+    if (rat.state === "roof") {
+      const stepX = rat.vx * dt, stepZ = rat.vz * dt;
+      const edge = 2.2;
+      const nextX = rat.x + stepX, nextZ = rat.z + stepZ;
+      if (Math.abs(nextX - CAGE.x) >= edge || Math.abs(nextZ - CAGE.z) >= edge) {
+        const tx = stepX ? (CAGE.x + Math.sign(stepX) * edge - rat.x) / stepX : Infinity;
+        const tz = stepZ ? (CAGE.z + Math.sign(stepZ) * edge - rat.z) / stepZ : Infinity;
+        const fraction = Math.min(tx, tz);
+        rat.x += stepX * fraction;
+        rat.z += stepZ * fraction;
+        rat.jumpStart = { x: rat.x, z: rat.z };
+        // Continue along the launch direction until the whole rat clears the cage.
+        const landingEdge = edge + RAT_RADIUS + .1;
+        const landingX = stepX ? (CAGE.x + Math.sign(stepX) * landingEdge - rat.x) / stepX : Infinity;
+        const landingZ = stepZ ? (CAGE.z + Math.sign(stepZ) * landingEdge - rat.z) / stepZ : Infinity;
+        const clearance = Math.min(landingX, landingZ);
+        rat.jumpEnd = { x: rat.x + stepX * clearance, z: rat.z + stepZ * clearance };
+        rat.state = "jumping";
+        rat.jumpProgress = 0;
+      } else { rat.x = nextX; rat.z = nextZ; }
+      continue;
+    }
     const next = moveWithCollisions(rat, rat.vx * dt, rat.vz * dt, OBSTACLES, RAT_RADIUS);
     rat.x = Math.max(-RAT_LIMIT_X, Math.min(RAT_LIMIT_X, next.x));
     rat.z = Math.max(-RAT_LIMIT_Z, Math.min(RAT_LIMIT_Z, next.z));
@@ -56,7 +84,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     ? { x: CAGE.x + cageX / cageDistance * 3.2, z: CAGE.z + cageZ / cageDistance * 3.2 }
     : { x: CAGE.x + 3.2, z: CAGE.z };
   const target = carried ? cageTarget : [...rats.values()]
-    .filter((rat) => rat.state === "free")
+    .filter(isRatOnFloor)
     .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
   if (!target) { relaxCat(cat, dt); return; }
   delete cat.relax;
