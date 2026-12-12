@@ -1,4 +1,4 @@
-import { CAGE, CAT_BOUNDS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, OBSTACLES, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import { moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
@@ -10,6 +10,17 @@ export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
 const CAGED_MULTIPLIER = 7;
+const MILK_BOWL_MULTIPLIER = 670;
+const MILK_BOWL_PURSUIT_SPEED_MULTIPLIER = 2;
+export const MILK_BOWL_PROXIMITY = .3;
+const milkBowl = CAT_ITEMS.find((item) => item.type === "milk-bowl")!;
+
+function isNearMilkBowl(point: { x: number; z: number }) {
+  const x = Math.max(0, Math.abs(point.x - milkBowl.x) - milkBowl.width / 2);
+  const z = Math.max(0, Math.abs(point.z - milkBowl.z) - milkBowl.depth / 2);
+  // Keep the exact proximity boundary inclusive despite coordinate rounding.
+  return Math.hypot(x, z) <= RAT_RADIUS + MILK_BOWL_PROXIMITY + 1e-9;
+}
 
 export function isRatOnFloor(rat: Rat) {
   return rat.state === "free";
@@ -31,7 +42,7 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
 
 export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   for (const rat of rats.values()) {
-    if (rat.state === "free") rat.score += SCORE_RATE * FREE_MULTIPLIER * dt;
+    if (isRatOnFloor(rat)) rat.score += SCORE_RATE * (isNearMilkBowl(rat) ? MILK_BOWL_MULTIPLIER : FREE_MULTIPLIER) * dt;
     else if (rat.state === "caged") rat.score = Math.max(0, rat.score - SCORE_RATE * CAGED_MULTIPLIER * dt);
     if (rat.state === "jumping") {
       rat.jumpProgress = Math.min(1, (rat.jumpProgress ?? 0) + dt / .8);
@@ -85,7 +96,8 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
     : { x: CAGE.x + 3.2, z: CAGE.z };
   const target = carried ? cageTarget : [...rats.values()]
     .filter(isRatOnFloor)
-    .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
+    .sort((a, b) => Number(isNearMilkBowl(b)) - Number(isNearMilkBowl(a))
+      || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
   if (!target) { relaxCat(cat, dt); return; }
   delete cat.relax;
   const destination = nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
@@ -95,7 +107,8 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number) {
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
   const distance = Math.hypot(x, z);
   cat.speed += .15 * dt;
-  const step = Math.min(distance, cat.speed * dt);
+  const pursuitMultiplier = !carried && isNearMilkBowl(target) ? MILK_BOWL_PURSUIT_SPEED_MULTIPLIER : 1;
+  const step = Math.min(distance, cat.speed * pursuitMultiplier * dt);
   if (distance > 0) {
     const next = moveWithCollisions(cat, x / distance * step, z / distance * step, OBSTACLES, CAT_RADIUS);
     cat.x = next.x; cat.z = next.z;
