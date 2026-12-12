@@ -24,3 +24,4 @@ Start decisions as `proposed` and discuss them before marking them `accepted` or
 ## Index
 
 1. [Reuse walking for roof escapes and restrict cat pursuit to floor rats](0001-reuse-walking-for-roof-escapes.md) — accepted.
+2. [Model object clearance and risk–reward behavior](0002-model-object-clearance-and-risk-reward.md) — proposed.
