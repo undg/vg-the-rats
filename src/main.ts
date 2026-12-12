@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
 import { createRatTail, dragRatTail, RAT_TAIL_SEGMENTS } from "./rat-tail";
+import { ratLegPose, RAT_STRIDE_LENGTH, RAT_UPPER_LEG, RAT_LOWER_LEG } from "./rat-gait";
 import { Client } from "@colyseus/sdk";
 import { joinOrReconnect, resumeAfterReconnect } from "./reconnection";
 import { isRatColor, RAT_COLORS } from "../shared/rat-colors";
@@ -332,6 +333,7 @@ let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 const ratEyes = new WeakMap<THREE.Group, THREE.Mesh[]>();
+const ratGaits = new WeakMap<THREE.Group, { legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[]; phase: number; weight: number; grounded: boolean; previous?: { x: number; z: number } }>();
 const ratTails = new WeakMap<THREE.Group, { segments: THREE.Mesh[]; points: ReturnType<typeof createRatTail>; height: number }>();
 const tailUp = new THREE.Vector3(0, 1, 0);
 const tailRoot = new THREE.Vector3(), tailStart = new THREE.Vector3(), tailEnd = new THREE.Vector3();
@@ -339,23 +341,43 @@ function createRat(color: string) {
   const group = new THREE.Group();
   const material = new THREE.MeshStandardMaterial({ color });
   ratMaterials.set(group, material);
-  oval(group, material, [0, .35, -.1], [.46, .34, .58]);
-  oval(group, material, [0, .4, .36], [.35, .29, .38]);
-  oval(group, pink, [0, .38, .73], [.09, .07, .07]);
+  oval(group, material, [0, .35, -.15], [.46, .34, .68]);
+  oval(group, material, [0, .4, .34], [.33, .28, .33]);
+  oval(group, material, [0, .36, .6], [.18, .15, .23]);
+  oval(group, pink, [0, .35, .83], [.065, .05, .055]);
   const eyes: THREE.Mesh[] = [];
   ratEyes.set(group, eyes);
+  const legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[] = [];
+  ratGaits.set(group, { legs, phase: 0, weight: 0, grounded: true });
   for (const x of [-1, 1]) {
-    oval(group, material, [x * .29, .67, .25], [.22, .24, .12]);
-    oval(group, pink, [x * .29, .68, .35], [.14, .16, .04]);
-    eyes.push(oval(group, color === "#000000" ? cream : dark, [x * .17, .48, .65], [.055, .065, .045]));
-    oval(group, eyeHighlight, [x * .17 - .015, .505, .69], [.018, .022, .012]);
-    for (const z of [-.4, .35]) {
-      oval(group, pink, [x * .3, .1, z], [.12, .08, .16]);
-      for (const toe of [-1, 0, 1]) oval(group, cream, [x * .3 + toe * .04, .09, z + .14], [.018, .025, .035]);
+    oval(group, material, [x * .27, .63, .25], [.16, .18, .1]);
+    oval(group, pink, [x * .27, .64, .33], [.1, .12, .035]);
+    eyes.push(oval(group, color === "#000000" ? cream : dark, [x * .17, .48, .605], [.055, .065, .045]));
+    oval(group, eyeHighlight, [x * .17 - .012, .52, .638], [.015, .019, .01]);
+    for (const z of [-.5, .35]) {
+      const leg = new THREE.Group();
+      leg.position.set(x * (z < 0 ? .35 : .27), .25, z);
+      const upperRadius = z < 0 ? .045 : .035;
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(upperRadius, RAT_UPPER_LEG - upperRadius * 2, 4, 8), material);
+      upper.position.y = -RAT_UPPER_LEG / 2;
+      leg.add(upper);
+      const knee = new THREE.Group();
+      knee.position.y = -RAT_UPPER_LEG;
+      const lower = new THREE.Mesh(new THREE.CapsuleGeometry(.027, RAT_LOWER_LEG - .054, 4, 8), pink);
+      lower.position.y = -RAT_LOWER_LEG / 2;
+      knee.add(lower);
+      const foot = new THREE.Group();
+      foot.position.y = -RAT_LOWER_LEG;
+      oval(foot, pink, [0, 0, .025], [.085, .05, .13]);
+      for (const toe of [-1, 0, 1]) oval(foot, cream, [toe * .03, -.01, .14], [.014, .02, .03]);
+      knee.add(foot);
+      leg.add(knee);
+      group.add(leg);
+      legs.push({ hip: leg, knee, foot });
     }
     for (const y of [.32, .39, .46]) {
       const whisker = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .35, 4), cream);
-      whisker.position.set(x * .32, y, .64);
+      whisker.position.set(x * .23, y, .7);
       whisker.rotation.z = x * (Math.PI / 2 + (y - .39) * 3);
       group.add(whisker);
     }
@@ -367,7 +389,7 @@ function createRat(color: string) {
     group.add(segment);
     segments.push(segment);
   }
-  ratTails.set(group, { segments, points: createRatTail({ x: 0, z: -.6 }, 0), height: 0 });
+  ratTails.set(group, { segments, points: createRatTail({ x: 0, z: -.75 }, 0), height: 0 });
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -459,9 +481,24 @@ renderer.setAnimationLoop((time) => {
     mesh.rotation.y = movement.angle;
   }
   for (const mesh of meshes.values()) {
+    const gait = ratGaits.get(mesh)!;
+    const distance = gait.previous ? Math.hypot(mesh.position.x - gait.previous.x, mesh.position.z - gait.previous.z) : 0;
+    gait.previous = { x: mesh.position.x, z: mesh.position.z };
+    if (!gamePaused) {
+      const moving = gait.grounded && distance < 3;
+      const speed = moving && dt > 0 ? distance / dt : 0;
+      gait.weight += (Math.min(speed / 2, 1) - gait.weight) * (1 - Math.exp(-20 * dt));
+      if (moving) gait.phase = (gait.phase + distance * 2 * Math.PI / RAT_STRIDE_LENGTH) % (2 * Math.PI);
+      for (const [index, leg] of gait.legs.entries()) {
+        const pose = ratLegPose(gait.phase, index, gait.weight);
+        leg.hip.rotation.x = pose.hip;
+        leg.knee.rotation.x = pose.knee;
+        leg.foot.rotation.x = pose.ankle;
+      }
+    }
     const tail = ratTails.get(mesh)!;
     mesh.updateWorldMatrix(true, false);
-    tailRoot.set(0, .2, -.6).applyMatrix4(mesh.matrixWorld);
+    tailRoot.set(0, .2, -.75).applyMatrix4(mesh.matrixWorld);
     const previousRoot = tail.points[0];
     if (Math.hypot(tailRoot.x - previousRoot.x, tailRoot.z - previousRoot.z) > 3 || Math.abs(mesh.position.y - tail.height) > .5) {
       tail.points = createRatTail(tailRoot, mesh.rotation.y);
@@ -758,6 +795,7 @@ async function connect() {
           const x = rat.x - mesh.position.x, z = rat.z - mesh.position.z;
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
+        ratGaits.get(mesh)!.grounded = rat.state !== "carried" && rat.state !== "jumping";
         ratMaterials.get(mesh)!.color.set(rat.color);
         for (const eye of ratEyes.get(mesh)!) eye.material = rat.color === "#000000" ? cream : dark;
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
