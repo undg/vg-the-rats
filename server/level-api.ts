@@ -1,8 +1,8 @@
 import express, { type Router } from "express";
-import { LevelConflictError, LevelStore } from "./level-store";
+import { LevelConflictError, LevelStore, type StoredLevel } from "./level-store";
 import { LEVEL_SLOT_COUNT } from "../shared/level-design";
 
-export function levelApi(store: LevelStore): Router {
+export function levelApi(store: LevelStore, onSave: (slot: number, level: StoredLevel) => void = () => {}): Router {
   const router = express.Router();
   router.use(express.json({ limit: "128kb" }));
   router.get("/", (_request, response) => {
@@ -32,7 +32,9 @@ export function levelApi(store: LevelStore): Router {
       return;
     }
     try {
-      response.json(await store.save(slot, revision, design));
+      const level = await store.save(slot, revision, design);
+      onSave(slot, level);
+      response.json(level);
     } catch (error) {
       if (error instanceof LevelConflictError) response.status(409).json({ error: error.message });
       else if (error instanceof Error && /^(Level |Invalid |Unknown |Object |Only )/.test(error.message)) response.status(400).json({ error: error.message });
