@@ -43,3 +43,16 @@ Current implementation defaults, subject to playtesting, are 2 world units of pr
 ## Non-goals
 
 Random room generation, a navigation-mesh toolchain, keyboard controls, independent jump buttons, and external furniture assets are outside this decision.
+
+## More Information
+
+### 2026-12-12 — Implementation and level-designer changes
+
+This proposal remains unapproved. The implementation has adopted raised-surface interactions, safe-surface penalties, bonus scoring, and radius-aware A* navigation, but the fixed-layout and placement requirements above are no longer requirements for player-authored levels:
+
+1. The game now has 20 persistent, editable level slots rather than a single fixed layout. The original layout seeds new slots only. See `shared/level-design.ts` and `server/level-store.ts`.
+2. Editor data is validated for format, room-coordinate bounds, rotations, object IDs, and required object counts. It does not enforce protected-side clearances, fireplace wall placement, or floor connectivity. Do not add those restrictions based on this proposal; humans control placement in the designer.
+3. Cat beds reuse sofa surface behavior: bonus scoring, cat access, and pursuit risk. Cage roofs and fireplaces remain safe surfaces with a score penalty.
+4. Cat pursuit prioritizes risk–reward rats. Sofa or cat-bed occupancy doubles pursuit speed even when the selected target is elsewhere; bowl proximity doubles pursuit of that bowl rat. Sleeping and drinking activities finish before pursuit resumes. Captured-rat delivery does not receive the pursuit multiplier.
+
+Desktop, mobile, and LAN playtesting remains outstanding as recorded in `README.md`. Implementation does not by itself establish acceptance of this ADR.

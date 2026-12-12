@@ -32,3 +32,15 @@ Cage escapes previously jumped to a fixed point on the right, ignoring the point
 ## Non-goals
 
 New activities, arbitrary elevated platforms, jumping back onto the cage, airborne steering, changes to puzzles, and changes to cat carrying/delivery behavior are outside this decision.
+
+## More Information
+
+### 2026-12-12 — Subsequent implementation changes
+
+The pointer-based roof walking and automatic edge jump remain in use, but parts of the original decision no longer describe current behavior in `server/game.ts`:
+
+1. Jumps now last 0.4 seconds, rather than 0.8 seconds.
+2. Cage-roof and fireplace rats lose 51 points per second, clamped at zero; jumping still pauses scoring.
+3. Rats on sofas (including cat beds represented as sofa surfaces) are eligible for pursuit and capture. `isRatOnFloor` still means only the `free` state, but target selection also includes these raised rats.
+
+[ADR 0002](0002-model-object-clearance-and-risk-reward.md) describes the safe versus risk–reward distinction but remains proposed. These notes record implemented behavior, not approval of that proposal or a rewrite of the original decision.
