@@ -2,6 +2,9 @@ import * as THREE from "three";
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x9d704a });
 const woodTop = new THREE.MeshStandardMaterial({ color: 0xc39564 });
+const woodDark = new THREE.MeshStandardMaterial({ color: 0x68402c });
+const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45f, metalness: .55, roughness: .4 });
+const upholstery = new THREE.MeshStandardMaterial({ color: 0x854a4c });
 const cardboard = new THREE.MeshStandardMaterial({ color: 0xc79a60 });
 const tape = new THREE.MeshStandardMaterial({ color: 0xe2c58d });
 const cardboardEdge = new THREE.MeshStandardMaterial({ color: 0xa97a48 });
@@ -19,15 +22,31 @@ function box(group: THREE.Group, size: [number, number, number], position: [numb
 export function createTable() {
   const group = new THREE.Group();
   box(group, [3, .2, 2], [0, 1.8, 0], woodTop);
-  for (const x of [-1.35, 1.35]) for (const z of [-.85, .85]) box(group, [.3, 1.7, .3], [x, .85, z], wood);
+  for (const x of [-1.35, 1.35]) for (const z of [-.85, .85]) {
+    box(group, [.3, 1.7, .3], [x, .85, z], wood);
+    box(group, [.3, .13, .3], [x, .12, z], woodDark);
+    box(group, [.3, .06, .3], [x, 1.52, z], brass);
+  }
+  for (const z of [-.7, .7]) box(group, [2.35, .18, .12], [0, 1.61, z], woodDark);
+  for (const x of [-1.18, 1.18]) box(group, [.025, .012, 1.5], [x, 1.906, 0], brass);
+  for (const z of [-.75, .75]) box(group, [2.38, .012, .025], [0, 1.906, z], brass);
   return group;
 }
 
 export function createChair() {
   const group = new THREE.Group();
-  for (const x of [-.625, .625]) for (const z of [-.625, .625]) box(group, [.25, 1.15, .25], [x, .575, z], wood);
-  box(group, [1.5, .2, 1.5], [0, 1.25, 0], woodTop);
+  for (const x of [-.625, .625]) for (const z of [-.625, .625]) {
+    box(group, [.25, 1.15, .25], [x, .575, z], wood);
+    box(group, [.25, .12, .25], [x, .1, z], woodDark);
+  }
+  box(group, [1.5, .2, 1.5], [0, 1.25, 0], woodDark);
+  box(group, [1.2, .12, 1.16], [0, 1.4, .08], upholstery);
   box(group, [1.5, .85, .2], [0, 1.775, -.65], wood);
+  box(group, [1.1, .55, .04], [0, 1.78, -.53], upholstery);
+  for (const x of [-.42, 0, .42]) {
+    box(group, [.06, .06, .025], [x, 1.78, -.5], brass);
+  }
+  box(group, [1.35, .08, .2], [0, 2.16, -.65], woodDark);
   return group;
 }
 
@@ -60,8 +79,20 @@ export function createCardboardBox() {
 
 export function createLowShelf() {
   const group = new THREE.Group();
-  for (const x of [-1.4, 1.4]) box(group, [.2, 1.2, 1.2], [x, .6, 0], wood);
+  for (const x of [-1.4, 1.4]) {
+    box(group, [.2, 1.2, 1.2], [x, .6, 0], wood);
+    box(group, [.2, .12, 1.2], [x, .08, 0], woodDark);
+    box(group, [.12, .8, .02], [x, .65, .59], woodDark);
+  }
   box(group, [3, .16, 1.2], [0, 1.16, 0], woodTop);
+  box(group, [2.65, .05, .02], [0, 1.13, .59], woodDark);
+  for (const x of [-1.2, 1.2]) box(group, [.05, .05, .025], [x, 1.13, .587], brass);
+  // A few books add detail above the shelf without blocking the rat passage.
+  for (const [x, height, surface] of [[-.75, .38, upholstery], [-.55, .32, tunnelMaterial], [-.35, .42, woodDark]] as const) {
+    box(group, [.16, height, .4], [x, 1.24 + height / 2, -.1], surface);
+  }
+  box(group, [.55, .07, .4], [.55, 1.275, -.1], woodDark);
+  box(group, [.5, .07, .36], [.55, 1.345, -.1], upholstery);
   return group;
 }
 
