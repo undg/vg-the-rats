@@ -42,8 +42,8 @@ export function createSink() {
 
 export function createDishwasher() {
   const group = new THREE.Group();
-  box(group, [2, 2.1, 1.8], [0, 1.05, 0], enamel, .1);
-  box(group, [1.8, .35, .04], [0, 1.82, .88], trim);
+  box(group, [2, 2.1, 1.72], [0, 1.05, -.04], enamel, .1);
+  box(group, [1.8, .35, .04], [0, 1.82, .85], trim);
   for (const x of [-.55, -.3, -.05]) box(group, [.1, .1, .03], [x, 1.82, .885], metal);
   box(group, [1.35, .08, .04], [0, 1.49, .88], metal);
   return group;
@@ -51,8 +51,8 @@ export function createDishwasher() {
 
 export function createWashingMachine() {
   const group = new THREE.Group();
-  box(group, [2, 2.1, 1.78], [0, 1.05, -.01], enamel, .1);
-  box(group, [1.8, .35, .04], [0, 1.82, .88], trim);
+  box(group, [2, 2.1, 1.72], [0, 1.05, -.04], enamel, .1);
+  box(group, [1.8, .35, .04], [0, 1.82, .85], trim);
   for (const x of [-.55, -.3, -.05]) box(group, [.1, .1, .03], [x, 1.82, .885], metal);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.57, .07, 10, 32), metal);
   ring.position.set(0, .95, .83);

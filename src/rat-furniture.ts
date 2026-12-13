@@ -36,12 +36,13 @@ export function createTable() {
 export function createChair() {
   const group = new THREE.Group();
   for (const x of [-.625, .625]) for (const z of [-.625, .625]) {
-    box(group, [.25, 1.15, .25], [x, .575, z], wood);
+    box(group, [.25, .04, .25], [x, .02, z], wood);
     box(group, [.25, .12, .25], [x, .1, z], woodDark);
+    box(group, [.25, .99, .25], [x, .655, z], wood);
   }
   box(group, [1.5, .2, 1.5], [0, 1.25, 0], woodDark);
   box(group, [1.2, .12, 1.16], [0, 1.4, .08], upholstery);
-  box(group, [1.5, .85, .2], [0, 1.775, -.65], wood);
+  box(group, [1.5, .77, .2], [0, 1.735, -.65], wood);
   box(group, [1.1, .55, .04], [0, 1.78, -.53], upholstery);
   for (const x of [-.42, 0, .42]) {
     box(group, [.06, .06, .025], [x, 1.78, -.5], brass);
