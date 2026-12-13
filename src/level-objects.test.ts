@@ -36,6 +36,17 @@ test("new furniture models fit their rotated designer footprints", () => {
   }
 });
 
+test("milk bowl details stay within the shared footprint", () => {
+  const design = defaultLevelDesign();
+  const bowl = design.objects.find((object) => object.type === "milk-bowl")!;
+  const models = createLevelObjects(design);
+  const index = design.objects.filter((object) => object.type !== "cat").indexOf(bowl);
+  const bounds = new THREE.Box3().setFromObject(models.children[index]);
+  assert.ok(bounds.min.x >= bowl.x - .801 && bounds.max.x <= bowl.x + .801);
+  assert.ok(bounds.min.z >= bowl.z - .801 && bounds.max.z <= bowl.z + .801);
+  assert.ok(Math.abs(bounds.min.y) < 1e-6);
+});
+
 test("cardboard box entrances remain open beneath the lid", () => {
   const box = createCardboardBox();
   box.updateMatrixWorld(true);

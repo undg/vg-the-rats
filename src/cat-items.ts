@@ -12,8 +12,9 @@ import type { CollisionBox } from "../shared/collision";
 import { createTable, createChair, createCardboardBox, createLowShelf, createRatTunnel } from "./rat-furniture";
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color });
-const bowlMaterial = material(0x5f9fb9);
-const milkMaterial = material(0xfff9e8);
+const bowlMaterial = new THREE.MeshStandardMaterial({ color: 0x5f9fb9, roughness: .38 });
+const bowlTrim = material(0xd8edf0);
+const milkMaterial = new THREE.MeshStandardMaterial({ color: 0xfff9e8, roughness: .4 });
 const woodMaterial = material(0x8d573c);
 const cushionMaterial = material(0xc77b70);
 const pillowMaterial = material(0xf1c3a5);
@@ -26,12 +27,25 @@ function box(group: THREE.Group, size: [number, number, number], position: [numb
 
 function createMilkBowl() {
   const group = new THREE.Group();
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.8, .6, .35, 24), bowlMaterial);
-  bowl.position.y = .175;
-  group.add(bowl);
-  const milk = new THREE.Mesh(new THREE.CylinderGeometry(.69, .69, .02, 24), milkMaterial);
-  milk.position.y = .36;
+  const profile = [
+    [0, 0], [.52, 0], [.6, .04], [.75, .3], [.76, .34],
+    [.7, .34], [.68, .29], [.54, .07], [0, .07],
+  ].map(([radius, height]) => new THREE.Vector2(radius, height));
+  group.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 48), bowlMaterial));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.73, .035, 12, 48), bowlTrim);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = .34;
+  group.add(rim);
+  const milk = new THREE.Mesh(new THREE.CircleGeometry(.67, 48), milkMaterial);
+  milk.rotation.x = -Math.PI / 2;
+  milk.position.y = .28;
   group.add(milk);
+  // A small paw print decorates the front of the ceramic bowl.
+  for (const [x, y, radius] of [[0, .135, .07], [-.09, .215, .028], [-.03, .245, .028], [.03, .245, .028], [.09, .215, .028]]) {
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(radius, 16), bowlTrim);
+    mark.position.set(x, y, .73);
+    group.add(mark);
+  }
   return group;
 }
 
