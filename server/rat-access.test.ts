@@ -4,7 +4,7 @@ import { isBlocked, moveWithCollisions, nextWaypoint } from "../shared/collision
 import { CAT_BOUNDS, CAT_RADIUS, RAT_RADIUS } from "../shared/level";
 import { defaultLevelDesign, parseLevelDesign, type LevelObject } from "../shared/level-design";
 import { createLevelRuntime } from "./level-runtime";
-import { CAT_START_SPEED, updateGame, type Cat, type Rat } from "./game";
+import { CAT_START_SPEED, ratIsHidden, updateGame, type Cat, type Rat } from "./game";
 
 const accessTypes = ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const;
 
@@ -66,9 +66,11 @@ test("the cat ignores rats inside rat-only furniture and resumes pursuit when th
     const rat: Rat = { id: "rat", name: "Rat", x: -16, z: 12, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
     const cat: Cat = { x: -20, z: 12, speed: CAT_START_SPEED, carrying: null, relax: { activity: "walk", phase: "travel", destination: { x: -20, z: 15 }, remaining: 0 } };
     const rats = new Map([[rat.id, rat]]);
+    assert.equal(ratIsHidden(rat, level), true, type);
     updateGame(rats, cat, .05, level);
     assert.ok(cat.relax, `${type}: cat should relax while rat is hidden`);
     rat.x = -19;
+    assert.equal(ratIsHidden(rat, level), false, type);
     updateGame(rats, cat, .05, level);
     assert.equal(cat.relax, undefined, `${type}: cat should chase after rat leaves`);
   }

@@ -34,6 +34,18 @@ function isNearMilkBowl(point: { x: number; z: number }, milkBowls: LevelRuntime
   });
 }
 
+export function ratIsHidden(rat: Rat, level: LevelRuntime = defaultLevelRuntime) {
+  return isRatOnFloor(rat) && level.obstacles.some((box) =>
+    (box.type === "table" || box.type === "chair" || box.type === "cardboard-box" || box.type === "low-shelf" || box.type === "rat-tunnel")
+    && rat.x >= box.minX && rat.x <= box.maxX && rat.z >= box.minZ && rat.z <= box.maxZ);
+}
+
+export function ratScoreEffect(rat: Rat, level: LevelRuntime = defaultLevelRuntime): "bonus" | "loss" | undefined {
+  if (isOnSofa(rat) || (isRatOnFloor(rat) && isNearMilkBowl(rat, level.milkBowls))) return "bonus";
+  if ((rat.state === "caged" || rat.state === "roof") && rat.score > 0) return "loss";
+  return undefined;
+}
+
 export function isRatOnFloor(rat: Rat) {
   return rat.state === "free";
 }
@@ -121,7 +133,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
     ?? raisedSurfaces.find((item) => item.surface === (character.surface ?? "cage") && Math.abs(character.x - item.x) <= item.width / 2 + .01 && Math.abs(character.z - item.z) <= item.depth / 2 + .01)
     ?? raisedSurfaces.find((item) => item.surface === (character.surface ?? "cage"))!;
   for (const rat of rats.values()) {
-    if (isRatOnFloor(rat) || isOnSofa(rat)) rat.score += SCORE_RATE * (isOnSofa(rat) || isNearMilkBowl(rat, milkBowls) ? HIGH_RISK_MULTIPLIER : FREE_MULTIPLIER) * dt;
+    if (isRatOnFloor(rat) || isOnSofa(rat)) rat.score += SCORE_RATE * (ratScoreEffect(rat, level) === "bonus" ? HIGH_RISK_MULTIPLIER : FREE_MULTIPLIER) * dt;
     else if (rat.state === "caged" || rat.state === "roof") {
       const multiplier = rat.state === "caged" ? CAGED_MULTIPLIER : SAFE_SURFACE_MULTIPLIER;
       rat.score = Math.max(0, rat.score - SCORE_RATE * multiplier * dt);
@@ -201,9 +213,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
   const cageTarget = cageDistance > 0
     ? { x: CAGE.x + cageX / cageDistance * 3.2, z: CAGE.z + cageZ / cageDistance * 3.2 }
     : { x: CAGE.x + 3.2, z: CAGE.z };
-  const candidates = [...rats.values()].filter((rat) => isOnSofa(rat) || (isRatOnFloor(rat) && !OBSTACLES.some((box) =>
-    (box.type === "table" || box.type === "chair" || box.type === "cardboard-box" || box.type === "low-shelf" || box.type === "rat-tunnel")
-    && rat.x >= box.minX && rat.x <= box.maxX && rat.z >= box.minZ && rat.z <= box.maxZ)));
+  const candidates = [...rats.values()].filter((rat) => isOnSofa(rat) || (isRatOnFloor(rat) && !ratIsHidden(rat, level)));
   const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat, milkBowls));
   const currentSofa = cat.surface === "sofa" ? surfaceFor(cat) : undefined;
   const exits = currentSofa ? [

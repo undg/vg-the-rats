@@ -16,10 +16,13 @@ import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./ca
 import { joystickMovement } from "./joystick";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
 import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
+import { updateScoreIndicator, animateScoreIndicator, disposeScoreIndicator } from "./score-indicator";
+import { updateHiddenIndicator, animateHiddenIndicator, disposeHiddenIndicator } from "./hidden-indicator";
+import { updateCarryHearts, animateCarryHearts, disposeCarryHearts } from "./carry-hearts";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; scoreEffect?: "bonus" | "loss"; hidden?: boolean; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type ChildState = { x: number; z: number; carrying: string | null; playing: boolean };
 type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
@@ -503,6 +506,9 @@ renderer.setAnimationLoop((time) => {
     mesh.rotation.y = movement.angle;
   }
   for (const mesh of meshes.values()) {
+    const hasScoreIndicator = animateScoreIndicator(mesh, time / 1000);
+    animateHiddenIndicator(mesh, time / 1000, hasScoreIndicator);
+    animateCarryHearts(mesh, time / 1000);
     const gait = ratGaits.get(mesh)!;
     const distance = gait.previous ? Math.hypot(mesh.position.x - gait.previous.x, mesh.position.z - gait.previous.z) : 0;
     gait.previous = { x: mesh.position.x, z: mesh.position.z };
@@ -779,7 +785,7 @@ async function connect() {
       score.textContent = "Score: 0";
       started = true;
       const mesh = meshes.get(room.sessionId);
-      if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
+      if (mesh) { scene.remove(mesh); disposeEscapeLabel(mesh); disposeScoreIndicator(mesh); disposeHiddenIndicator(mesh); disposeCarryHearts(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); meshes.delete(room.sessionId); }
       cagedMovement.delete(room.sessionId);
       puzzle.hidden = true;
       ownRatState = "roof";
@@ -862,7 +868,7 @@ async function connect() {
       setPositionTarget(cat, catState.x + Math.sin(catHolder.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(catHolder.rotation.y) * heldOffset);
       const ids = new Set(rats.map((rat) => rat.id));
       const cagedIds = rats.filter((rat) => rat.state === "caged").map((rat) => rat.id).sort();
-      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); ratTails.get(mesh)?.segments.forEach((segment) => segment.geometry.dispose()); meshes.delete(id); cagedMovement.delete(id); }
+      for (const [id, mesh] of meshes) if (!ids.has(id)) { scene.remove(mesh); disposeEscapeLabel(mesh); disposeScoreIndicator(mesh); disposeHiddenIndicator(mesh); disposeCarryHearts(mesh); ratMaterials.get(mesh)?.dispose(); ratCoats.get(mesh)?.dispose(); ratTails.get(mesh)?.segments.forEach((segment) => segment.geometry.dispose()); meshes.delete(id); cagedMovement.delete(id); }
       for (const rat of rats) {
         let mesh = meshes.get(rat.id);
         if (!mesh) { mesh = createRat(rat.color, rat.colors, rat.id); meshes.set(rat.id, mesh); scene.add(mesh); }
@@ -874,6 +880,9 @@ async function connect() {
         ratCoats.get(mesh)!.update(rat.colors);
         for (const eye of ratEyes.get(mesh)!) eye.material = rat.color === "#000000" ? cream : dark;
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
+        updateScoreIndicator(mesh, rat.scoreEffect);
+        updateHiddenIndicator(mesh, !!rat.hidden);
+        updateCarryHearts(mesh, rat.state === "carried" && (rat.carrier === "kid" || rat.carrier === "girl"));
         if (rat.state === "caged") {
           const index = cagedIds.indexOf(rat.id);
           if (!cagedMovement.has(rat.id)) cagedMovement.set(rat.id, createCageMovement((index % 4 - 1.5) * .85, (Math.floor(index / 4) - 1) * 1.1));
