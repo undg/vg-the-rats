@@ -74,6 +74,56 @@ test("the cat leaves one sofa to chase a rat on another", () => {
   assert.equal(cat.surfaceId, "sofa");
 });
 
+test("the cat skips a blocked sofa or cat bed and chases an accessible rat", () => {
+  for (const type of ["sofa", "cat-bed"] as const) {
+    const design = defaultLevelDesign();
+    design.objects = design.objects.filter((object) => object.type !== "wall");
+    design.objects.push({ id: "blocked-bed", type, x: -14, z: 12, rotation: 0 });
+    design.objects.push({ id: "box", type: "cardboard-box", x: -14, z: 12, rotation: 0 });
+    const level = createLevelRuntime(design);
+    const blocked = ratAt(-14, 12);
+    blocked.state = "roof"; blocked.surface = "sofa"; blocked.surfaceId = "blocked-bed";
+    const free = { ...ratAt(-20, 16), id: "free" };
+    const cat: Cat = { x: -20, z: 12, speed: CAT_START_SPEED, carrying: null };
+    const rats = new Map([[blocked.id, blocked], [free.id, free]]);
+    for (let i = 0; i < 100 && !cat.carrying; i++) updateGame(rats, cat, .05, level);
+    assert.equal(cat.carrying, "free", type);
+    assert.equal(blocked.state, "roof");
+  }
+});
+
+test("the cat skips a floor rat trapped behind walls and chases an accessible rat", () => {
+  const design = defaultLevelDesign();
+  design.objects = design.objects.filter((object) => object.type !== "wall");
+  for (const [id, x, z, rotation] of [["north", -14, 10, 0], ["south", -14, 14, 0], ["west", -16, 12, 90], ["east", -12, 12, 90]] as const) {
+    design.objects.push({ id, type: "wall", x, z, rotation, length: 4.3 });
+  }
+  const level = createLevelRuntime(design);
+  const trapped = ratAt(-14, 12);
+  const free = { ...ratAt(-20, 16), id: "free" };
+  const cat: Cat = { x: -20, z: 12, speed: CAT_START_SPEED, carrying: null };
+  const rats = new Map([[trapped.id, trapped], [free.id, free]]);
+  for (let i = 0; i < 100 && !cat.carrying; i++) updateGame(rats, cat, .05, level);
+  assert.equal(cat.carrying, "free");
+  assert.equal(trapped.state, "free");
+});
+
+test("the cat resumes pursuit when a blocked sofa becomes accessible", () => {
+  const design = defaultLevelDesign();
+  design.objects = design.objects.filter((object) => object.type !== "wall");
+  design.objects.push({ id: "box", type: "cardboard-box", x: 10, z: 5, rotation: 0 });
+  const rat = ratAt(10, 5);
+  rat.state = "roof"; rat.surface = "sofa"; rat.surfaceId = "sofa";
+  const cat: Cat = { x: 5, z: 5, speed: CAT_START_SPEED, carrying: null, relax: { activity: "walk", phase: "travel", destination: { x: 5, z: 10 }, remaining: 0 } };
+  const rats = new Map([[rat.id, rat]]);
+  updateGame(rats, cat, .05, createLevelRuntime(design));
+  assert.ok(cat.relax);
+  design.objects = design.objects.filter((object) => object.id !== "box");
+  const level = createLevelRuntime(design);
+  for (let i = 0; i < 300 && !cat.carrying; i++) updateGame(rats, cat, .05, level);
+  assert.equal(cat.carrying, rat.id);
+});
+
 test("the cat chooses the nearest bowl when it wants a drink", () => {
   const level = levelWithExtraFurniture();
   const cat: Cat = { x: 17, z: -8, speed: CAT_START_SPEED, carrying: null };

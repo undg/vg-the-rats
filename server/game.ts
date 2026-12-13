@@ -205,22 +205,54 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
     (box.type === "table" || box.type === "chair" || box.type === "cardboard-box" || box.type === "low-shelf" || box.type === "rat-tunnel")
     && rat.x >= box.minX && rat.x <= box.maxX && rat.z >= box.minZ && rat.z <= box.maxZ)));
   const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat, milkBowls));
+  const currentSofa = cat.surface === "sofa" ? surfaceFor(cat) : undefined;
+  const exits = currentSofa ? [
+    { x: currentSofa.x - currentSofa.width / 2 - CAT_RADIUS - .1, z: cat.z },
+    { x: currentSofa.x + currentSofa.width / 2 + CAT_RADIUS + .1, z: cat.z },
+    { x: cat.x, z: currentSofa.z - currentSofa.depth / 2 - CAT_RADIUS - .1 },
+    { x: cat.x, z: currentSofa.z + currentSofa.depth / 2 + CAT_RADIUS + .1 },
+  ].filter((point) => point.x >= CAT_BOUNDS.minX && point.x <= CAT_BOUNDS.maxX && point.z >= CAT_BOUNDS.minZ && point.z <= CAT_BOUNDS.maxZ && !isBlocked(point, OBSTACLES, CAT_RADIUS))
+    .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z)) : [];
+  // The cat leaves its current sofa through the nearest clear exit.
+  const origin = currentSofa ? exits[0] : cat;
+  const sofaRoute = (rat: Rat, from: { x: number; z: number }) => {
+    const surface = surfaceFor(rat);
+    const x = Math.max(surface.x - surface.width / 2 + .1, Math.min(surface.x + surface.width / 2 - .1, rat.x));
+    const z = Math.max(surface.z - surface.depth / 2 + .1, Math.min(surface.z + surface.depth / 2 - .1, rat.z));
+    const landing = { x, z };
+    const otherObstacles = OBSTACLES.filter((box) => box.id !== surface.id);
+    const approaches = [
+      { x: surface.x - surface.width / 2 - CAT_RADIUS - .01, z },
+      { x: surface.x + surface.width / 2 + CAT_RADIUS + .01, z },
+      { x, z: surface.z - surface.depth / 2 - CAT_RADIUS - .01 },
+      { x, z: surface.z + surface.depth / 2 + CAT_RADIUS + .01 },
+    ].sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z));
+    for (const destination of approaches) {
+      if (nextWaypoint(destination, landing, otherObstacles, 0) !== landing) continue;
+      const waypoint = nextWaypoint(from, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
+      if (waypoint) return { destination, waypoint };
+    }
+  };
+  let pursuitRoute: { destination: { x: number; z: number }; waypoint: { x: number; z: number } } | undefined;
   const pursued = carried ? undefined : candidates.sort((a, b) => priority(b) - priority(a)
-    || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
+    || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z)).find((rat) => {
+    if (currentSofa && isOnSofa(rat) && surfaceFor(rat).id === currentSofa.id) return true;
+    if (!origin) return false;
+    if (isOnSofa(rat)) pursuitRoute = sofaRoute(rat, origin);
+    else {
+      const destination = nearestOpenPoint(rat, OBSTACLES, CAT_RADIUS);
+      const waypoint = destination && nextWaypoint(origin, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
+      pursuitRoute = destination && waypoint ? { destination, waypoint } : undefined;
+    }
+    return !!pursuitRoute;
+  });
   const target = carried ? cageTarget : pursued;
   const pursuedSofa = pursued && isOnSofa(pursued) ? surfaceFor(pursued) : undefined;
   const sofa = cat.surface === "sofa" ? surfaceFor(cat) : pursuedSofa ?? level.sofas.reduce((nearest, item) =>
     Math.hypot(item.x - (cat.relax?.destination.x ?? cat.x), item.z - (cat.relax?.destination.z ?? cat.z)) < Math.hypot(nearest.x - (cat.relax?.destination.x ?? cat.x), nearest.z - (cat.relax?.destination.z ?? cat.z)) ? item : nearest);
   if (cat.surface === "sofa" && (carried || !pursuedSofa || pursuedSofa.id !== sofa.id)) {
     if (target) delete cat.relax;
-    const clearanceX = sofa.width / 2 + CAT_RADIUS + .1;
-    const clearanceZ = sofa.depth / 2 + CAT_RADIUS + .1;
-    const exit = [
-      { x: sofa.x - clearanceX, z: cat.z }, { x: sofa.x + clearanceX, z: cat.z },
-      { x: cat.x, z: sofa.z - clearanceZ }, { x: cat.x, z: sofa.z + clearanceZ },
-    ].filter((point) => Math.abs(point.x) <= RAT_LIMIT_X && Math.abs(point.z) <= RAT_LIMIT_Z && !isBlocked(point, OBSTACLES, CAT_RADIUS))
-      .sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];
-    if (exit) startJump(cat, exit);
+    if (exits[0]) startJump(cat, exits[0]);
     return;
   }
   if (!target) {
@@ -234,26 +266,8 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
   }
   delete cat.relax;
   const onSofa = cat.surface === "sofa";
-  let destination = onSofa ? target : nearestOpenPoint(target, OBSTACLES, CAT_RADIUS);
-  let waypoint = onSofa ? destination : destination && nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
-  if (!onSofa && pursuedSofa && pursued) {
-    const x = Math.max(sofa.x - sofa.width / 2 + .1, Math.min(sofa.x + sofa.width / 2 - .1, pursued.x));
-    const z = Math.max(sofa.z - sofa.depth / 2 + .1, Math.min(sofa.z + sofa.depth / 2 - .1, pursued.z));
-    const landing = { x, z };
-    const otherObstacles = OBSTACLES.filter((box) => box.id !== sofa.id);
-    const approaches = [
-      { x: sofa.x - sofa.width / 2 - CAT_RADIUS - .01, z },
-      { x: sofa.x + sofa.width / 2 + CAT_RADIUS + .01, z },
-      { x, z: sofa.z - sofa.depth / 2 - CAT_RADIUS - .01 },
-      { x, z: sofa.z + sofa.depth / 2 + CAT_RADIUS + .01 },
-    ].sort((a, b) => Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z));
-    destination = undefined; waypoint = undefined;
-    for (const approach of approaches) {
-      if (nextWaypoint(approach, landing, otherObstacles, 0) !== landing) continue;
-      const route = nextWaypoint(cat, approach, OBSTACLES, CAT_RADIUS, CAT_BOUNDS);
-      if (route) { destination = approach; waypoint = route; break; }
-    }
-  }
+  const destination = onSofa ? target : carried ? nearestOpenPoint(target, OBSTACLES, CAT_RADIUS) : pursuitRoute?.destination;
+  const waypoint = onSofa ? destination : carried && destination ? nextWaypoint(cat, destination, OBSTACLES, CAT_RADIUS, CAT_BOUNDS) : pursuitRoute?.waypoint;
   if (!destination) return;
   if (!waypoint) return;
   const x = waypoint.x - cat.x, z = waypoint.z - cat.z;
