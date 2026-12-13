@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { defaultLevelDesign } from "../shared/level-design";
 import { levelFootprints } from "../shared/level-geometry";
 import { createLevelObjects } from "./cat-items";
-import { createCardboardBox } from "./rat-furniture";
+import { createCardboardBox, createRatTunnel } from "./rat-furniture";
 
 test("level rendering uses object positions and rotations without rendering the cat marker", () => {
   const design = defaultLevelDesign();
@@ -42,6 +42,15 @@ test("cardboard box entrances remain open beneath the lid", () => {
   const ray = (y: number) => new THREE.Raycaster(new THREE.Vector3(0, y, -2), new THREE.Vector3(0, 0, 1)).intersectObject(box, true);
   assert.equal(ray(.5).length, 0);
   assert.ok(ray(1.25).length > 0);
+});
+
+test("rounded rat tunnel stays open through both ends", () => {
+  const tunnel = createRatTunnel();
+  tunnel.updateMatrixWorld(true);
+  const ray = (z: number, y: number) => new THREE.Raycaster(new THREE.Vector3(-2, y, z), new THREE.Vector3(1, 0, 0)).intersectObject(tunnel, true);
+  assert.equal(ray(0, .5).length, 0);
+  assert.ok(ray(.85, .5).length > 0);
+  assert.ok(ray(0, 1.2).length > 0);
 });
 
 test("rendered wall has a low opening where a rotated tunnel crosses it", () => {

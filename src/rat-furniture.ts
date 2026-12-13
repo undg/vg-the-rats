@@ -7,7 +7,8 @@ const tape = new THREE.MeshStandardMaterial({ color: 0xe2c58d });
 const cardboardEdge = new THREE.MeshStandardMaterial({ color: 0xa97a48 });
 const cardboardInk = new THREE.MeshStandardMaterial({ color: 0x79563c });
 const label = new THREE.MeshStandardMaterial({ color: 0xeee1bf });
-const tunnelMaterial = new THREE.MeshStandardMaterial({ color: 0x899b85 });
+const tunnelMaterial = new THREE.MeshStandardMaterial({ color: 0xeee6d5 });
+const tunnelRib = new THREE.MeshStandardMaterial({ color: 0xcac0ad });
 
 function box(group: THREE.Group, size: [number, number, number], position: [number, number, number], material: THREE.Material) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -66,7 +67,28 @@ export function createLowShelf() {
 
 export function createRatTunnel() {
   const group = new THREE.Group();
-  for (const z of [-.85, .85]) box(group, [3, 1.2, .1], [0, .6, z], tunnelMaterial);
-  box(group, [3, .12, 1.8], [0, 1.2, 0], tunnelMaterial);
+  // A shallow arch keeps the floor-level passage aligned with the collision walls.
+  const arch = new THREE.Shape();
+  arch.moveTo(-.9, 0);
+  arch.lineTo(-.9, .75);
+  arch.bezierCurveTo(-.9, 1.43, .9, 1.43, .9, .75);
+  arch.lineTo(.9, 0);
+  arch.lineTo(.8, 0);
+  arch.lineTo(.8, .75);
+  arch.bezierCurveTo(.8, 1.27, -.8, 1.27, -.8, .75);
+  arch.lineTo(-.8, 0);
+  arch.closePath();
+  const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(arch, { depth: 3, bevelEnabled: false, curveSegments: 24 }), tunnelMaterial);
+  shell.rotation.y = Math.PI / 2;
+  shell.position.x = -1.5;
+  group.add(shell);
+  // Narrow raised bands follow the arch like reinforcing ribs.
+  for (const x of [-1.46, -.75, 0, .75, 1.42]) {
+    const rib = new THREE.Mesh(new THREE.ExtrudeGeometry(arch, { depth: .04, bevelEnabled: false, curveSegments: 24 }), tunnelRib);
+    rib.rotation.y = Math.PI / 2;
+    rib.position.set(x, .012, 0);
+    rib.scale.set(1, 1.006, 1);
+    group.add(rib);
+  }
   return group;
 }
