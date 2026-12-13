@@ -201,7 +201,9 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
   const cageTarget = cageDistance > 0
     ? { x: CAGE.x + cageX / cageDistance * 3.2, z: CAGE.z + cageZ / cageDistance * 3.2 }
     : { x: CAGE.x + 3.2, z: CAGE.z };
-  const candidates = [...rats.values()].filter((rat) => isRatOnFloor(rat) || isOnSofa(rat));
+  const candidates = [...rats.values()].filter((rat) => isOnSofa(rat) || (isRatOnFloor(rat) && !OBSTACLES.some((box) =>
+    (box.type === "table" || box.type === "chair" || box.type === "cardboard-box" || box.type === "low-shelf" || box.type === "rat-tunnel")
+    && rat.x >= box.minX && rat.x <= box.maxX && rat.z >= box.minZ && rat.z <= box.maxZ)));
   const priority = (rat: Rat) => Number(isOnSofa(rat) || isNearMilkBowl(rat, milkBowls));
   const pursued = carried ? undefined : candidates.sort((a, b) => priority(b) - priority(a)
     || Math.hypot(a.x - cat.x, a.z - cat.z) - Math.hypot(b.x - cat.x, b.z - cat.z))[0];

@@ -4,7 +4,7 @@ import { isBlocked, moveWithCollisions, nextWaypoint } from "../shared/collision
 import { CAT_BOUNDS, CAT_RADIUS, RAT_RADIUS } from "../shared/level";
 import { defaultLevelDesign, parseLevelDesign, type LevelObject } from "../shared/level-design";
 import { createLevelRuntime } from "./level-runtime";
-import { CAT_START_SPEED, updateGame, type Rat } from "./game";
+import { CAT_START_SPEED, updateGame, type Cat, type Rat } from "./game";
 
 const accessTypes = ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const;
 
@@ -56,6 +56,34 @@ test("a cat cannot capture a rat just inside a rat-only entrance", () => {
     assert.equal(rat.state, "free", type);
     assert.equal(cat.carrying, null, type);
   }
+});
+
+test("the cat ignores rats inside rat-only furniture and resumes pursuit when they leave", () => {
+  for (const type of accessTypes) {
+    const design = defaultLevelDesign();
+    design.objects.push({ id: "access", type, x: -16, z: 12, rotation: 90 });
+    const level = createLevelRuntime(design);
+    const rat: Rat = { id: "rat", name: "Rat", x: -16, z: 12, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
+    const cat: Cat = { x: -20, z: 12, speed: CAT_START_SPEED, carrying: null, relax: { activity: "walk", phase: "travel", destination: { x: -20, z: 15 }, remaining: 0 } };
+    const rats = new Map([[rat.id, rat]]);
+    updateGame(rats, cat, .05, level);
+    assert.ok(cat.relax, `${type}: cat should relax while rat is hidden`);
+    rat.x = -19;
+    updateGame(rats, cat, .05, level);
+    assert.equal(cat.relax, undefined, `${type}: cat should chase after rat leaves`);
+  }
+});
+
+test("the cat pursues an exposed rat instead of a closer hidden rat", () => {
+  const design = defaultLevelDesign();
+  design.objects.push({ id: "access", type: "table", x: -16, z: 12, rotation: 0 });
+  const level = createLevelRuntime(design);
+  const hidden: Rat = { id: "hidden", name: "Hidden", x: -16, z: 12, dx: 0, dz: 0, vx: 0, vz: 0, score: 0, state: "free" };
+  const exposed: Rat = { ...hidden, id: "exposed", x: -20, z: 16 };
+  const cat: Cat = { x: -20, z: 12, speed: CAT_START_SPEED, carrying: null };
+  updateGame(new Map([[hidden.id, hidden], [exposed.id, exposed]]), cat, .1, level);
+  assert.ok(cat.z > 12);
+  assert.equal(cat.carrying, null);
 });
 
 test("a rotated tunnel opens a wall for rats but leaves it solid for cats", () => {
