@@ -2,7 +2,7 @@ import { CAGE, CAT_ITEMS, INTERIOR_WALLS, LEVEL, WALL_THICKNESS } from "./level"
 
 export const LEVEL_SLOT_COUNT = 20;
 export const REQUIRED_OBJECT_TYPES = ["cage", "cat", "sofa", "fireplace", "milk-bowl"] as const;
-export const OPTIONAL_OBJECT_TYPES = ["cat-bed", "wall", "table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const;
+export const OPTIONAL_OBJECT_TYPES = ["cat-bed", "wall", "table", "chair", "cardboard-box", "low-shelf", "rat-tunnel", "fridge", "sink", "dishwasher", "washing-machine"] as const;
 export type LevelObjectType = typeof REQUIRED_OBJECT_TYPES[number] | typeof OPTIONAL_OBJECT_TYPES[number];
 export type Rotation = 0 | 90 | 180 | 270;
 export type LevelObject = { id: string; type: LevelObjectType; x: number; z: number; rotation: Rotation; length?: number };

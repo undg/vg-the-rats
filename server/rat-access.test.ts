@@ -86,6 +86,16 @@ test("the cat pursues an exposed rat instead of a closer hidden rat", () => {
   assert.equal(cat.carrying, null);
 });
 
+test("kitchen appliances block both rats and cats in rotated levels", () => {
+  for (const type of ["fridge", "sink", "dishwasher", "washing-machine"] as const) {
+    const design = defaultLevelDesign();
+    design.objects.push({ id: "appliance", type, x: -16, z: 12, rotation: 90 });
+    const level = createLevelRuntime(parseLevelDesign(design));
+    assert.equal(isBlocked({ x: -16, z: 12 }, level.obstacles, CAT_RADIUS), true, type);
+    assert.equal(isBlocked({ x: -16, z: 12 }, level.ratObstacles, RAT_RADIUS), true, type);
+  }
+});
+
 test("a rotated tunnel opens a wall for rats but leaves it solid for cats", () => {
   const design = defaultLevelDesign();
   design.objects.push({ id: "divider", type: "wall", x: -16, z: 12, rotation: 0, length: 6 });

@@ -13,6 +13,10 @@ const sizes = {
   "cardboard-box": [2.4, 2.4],
   "low-shelf": [3, 1.2],
   "rat-tunnel": [3, 1.8],
+  fridge: [2, 1.8],
+  sink: [3, 1.8],
+  dishwasher: [2, 1.8],
+  "washing-machine": [2, 1.8],
 } as const;
 
 export type LevelFootprint = Rectangle & { id: string; type: Exclude<LevelObject["type"], "cat"> };

@@ -104,7 +104,7 @@ export async function openDesigner(slot: number, name: string) {
   let activePointer: number | undefined;
   let startX = 0, startY = 0, dragThreshold = 0;
   let offsetX = 0, offsetZ = 0;
-  const colors: Record<LevelObject["type"], string> = { cage: "#697789", cat: "#da9244", sofa: "#ad6869", fireplace: "#8d7b6a", "milk-bowl": "#65a2bb", "cat-bed": "#c99276", wall: "#76685b", table: "#9b6b40", chair: "#b68b58", "cardboard-box": "#c99454", "low-shelf": "#a67c52", "rat-tunnel": "#8c9b82" };
+  const colors: Record<LevelObject["type"], string> = { cage: "#697789", cat: "#da9244", sofa: "#ad6869", fireplace: "#8d7b6a", "milk-bowl": "#65a2bb", "cat-bed": "#c99276", wall: "#76685b", table: "#9b6b40", chair: "#b68b58", "cardboard-box": "#c99454", "low-shelf": "#a67c52", "rat-tunnel": "#8c9b82", fridge: "#d6d4cb", sink: "#879e93", dishwasher: "#c9c5bd", "washing-machine": "#c1c4bf" };
   const toCanvas = (x: number, z: number) => ({ x: (x / LEVEL.width + .5) * canvas.width, y: (z / LEVEL.depth + .5) * canvas.height });
   function draw() {
     context.fillStyle = "#e8d3a8";

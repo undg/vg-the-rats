@@ -20,13 +20,13 @@ test("level rendering uses object positions and rotations without rendering the 
 
 test("new furniture models fit their rotated designer footprints", () => {
   const design = defaultLevelDesign();
-  for (const type of ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"] as const) {
+  for (const type of ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel", "fridge", "sink", "dishwasher", "washing-machine"] as const) {
     design.objects.push({ id: type, type, x: -16, z: 12, rotation: 90 });
   }
   const scene = createLevelObjects(design);
   scene.updateMatrixWorld(true);
   const rendered = design.objects.filter((object) => object.type !== "cat");
-  for (const footprint of levelFootprints(design).filter((box) => ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel"].includes(box.type))) {
+  for (const footprint of levelFootprints(design).filter((box) => ["table", "chair", "cardboard-box", "low-shelf", "rat-tunnel", "fridge", "sink", "dishwasher", "washing-machine"].includes(box.type))) {
     const model = scene.children[rendered.findIndex((object) => object.id === footprint.id)];
     const bounds = new THREE.Box3().setFromObject(model);
     assert.ok(Math.abs(bounds.min.x - footprint.minX) < 1e-6, footprint.type);

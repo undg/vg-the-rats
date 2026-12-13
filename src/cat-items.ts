@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
 import { createSofa } from "./sofa";
 import { Fireplace } from "./fireplace";
+import { createFridge, createSink, createDishwasher, createWashingMachine } from "./kitchen";
 import { createInteriorWallSegment } from "./interior-wall";
 import { createCage } from "./cage";
 import type { LevelDesign, LevelObject } from "../shared/level-design";
@@ -62,6 +63,10 @@ const factories: Record<Exclude<LevelObject["type"], "cat" | "cage" | "wall">, (
   "cardboard-box": createCardboardBox,
   "low-shelf": createLowShelf,
   "rat-tunnel": createRatTunnel,
+  fridge: createFridge,
+  sink: createSink,
+  dishwasher: createDishwasher,
+  "washing-machine": createWashingMachine,
 };
 
 function createWallWithTunnels(object: LevelObject, design: LevelDesign, footprint: CollisionBox) {
