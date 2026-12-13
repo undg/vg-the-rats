@@ -19,6 +19,8 @@ import { updateEscapeLabel, disposeEscapeLabel } from "./escape-label";
 import { updateScoreIndicator, animateScoreIndicator, disposeScoreIndicator } from "./score-indicator";
 import { updateHiddenIndicator, animateHiddenIndicator, disposeHiddenIndicator } from "./hidden-indicator";
 import { updateCarryHearts, animateCarryHearts, disposeCarryHearts } from "./carry-hearts";
+import { createSleepLetters } from "./cat-sleep";
+import { heldCatPose } from "./cat-held";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
@@ -190,13 +192,18 @@ nose.position.set(0, .86, 1.32);
 nose.rotation.z = Math.PI;
 catHead.add(nose);
 const catLegs: THREE.Group[] = [];
+const catOpenEyes: THREE.Mesh[] = [];
+const catClosedEyes: THREE.Mesh[] = [];
 for (const x of [-1, 1]) {
   const ear = new THREE.Mesh(new THREE.ConeGeometry(.27, .55, 4), catMaterial);
   ear.position.set(x * .43, 1.48, .55); ear.rotation.y = Math.PI / 4; catHead.add(ear);
   oval(catHead, pink, [x * .43, 1.42, .72], [.12, .17, .05]);
-  oval(catHead, eyeGreen, [x * .29, 1.06, 1.09], [.15, .17, .085]);
-  oval(catHead, dark, [x * .29, 1.06, 1.16], [.035, .13, .025]);
-  oval(catHead, eyeHighlight, [x * .29 - .035, 1.12, 1.18], [.035, .035, .018]);
+  catOpenEyes.push(oval(catHead, eyeGreen, [x * .29, 1.06, 1.09], [.15, .17, .085]));
+  catOpenEyes.push(oval(catHead, dark, [x * .29, 1.06, 1.16], [.035, .13, .025]));
+  catOpenEyes.push(oval(catHead, eyeHighlight, [x * .29 - .035, 1.12, 1.18], [.035, .035, .018]));
+  const closedEye = oval(catHead, dark, [x * .29, 1.06, 1.16], [.14, .025, .025]);
+  closedEye.visible = false;
+  catClosedEyes.push(closedEye);
   for (const z of [-.65, .5]) {
     const leg = new THREE.Group();
     leg.position.set(x * .5, .65, z);
@@ -228,20 +235,7 @@ tailPivot.position.set(0, .65, -.95);
 catTail.position.set(0, -.65, .95);
 tailPivot.add(catTail);
 cat.add(tailPivot);
-const sleepCanvas = document.createElement("canvas");
-sleepCanvas.width = 128; sleepCanvas.height = 96;
-const sleepContext = sleepCanvas.getContext("2d")!;
-sleepContext.font = "bold 60px sans-serif";
-sleepContext.lineWidth = 6;
-sleepContext.strokeStyle = "#453b39";
-sleepContext.fillStyle = "white";
-sleepContext.strokeText("Zz", 8, 66);
-sleepContext.fillText("Zz", 8, 66);
-const sleepSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(sleepCanvas), transparent: true, depthWrite: false }));
-sleepSign.position.set(0, 3, 0);
-sleepSign.scale.set(1.4, 1.05, 1);
-sleepSign.visible = false;
-cat.add(sleepSign);
+const animateSleepLetters = createSleepLetters(catHead);
 const meowCanvas = document.createElement("canvas");
 meowCanvas.width = 256; meowCanvas.height = 96;
 const meowContext = meowCanvas.getContext("2d")!;
@@ -347,6 +341,12 @@ function createChild(isGirl: boolean) {
 }
 const boy = createChild(false);
 const girl = createChild(true);
+const childCatHearts = [boy, girl].map((child) => {
+  const group = new THREE.Group();
+  group.position.y = 2.3;
+  child.mesh.add(group);
+  return group;
+});
 const kid = boy.mesh;
 let catRelaxation: CatRelaxation | undefined;
 let catAirborne = false;
@@ -427,6 +427,7 @@ function setPositionTarget(mesh: THREE.Group, x: number, y: number, z: number) {
 }
 const cameraTarget = new THREE.Vector3();
 let catHeight = 0;
+let catHeldByChild = false;
 let lastFrame = 0;
 renderer.setAnimationLoop((time) => {
   for (const object of levelObjects.children) {
@@ -435,6 +436,7 @@ renderer.setAnimationLoop((time) => {
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
   lastFrame = time;
   const smoothing = 1 - Math.exp(-12 * dt);
+  for (const hearts of childCatHearts) animateCarryHearts(hearts, time / 1000);
   for (const child of [boy, girl]) {
     const target = positionTargets.get(child.mesh);
     const oldX = child.mesh.position.x, oldZ = child.mesh.position.z;
@@ -464,8 +466,9 @@ renderer.setAnimationLoop((time) => {
   const sleeping = resting && catRelaxation?.activity === "sleep" && !catAirborne;
   const catWalking = catTarget && Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) > .03 && !gamePaused && !catAirborne && !resting;
   for (const [index, leg] of catLegs.entries()) {
-    const stride = catWalking ? Math.sin(time / 120 + (index === 0 || index === 3 ? 0 : Math.PI)) * .45 : 0;
-    leg.rotation.x += (stride - leg.rotation.x) * smoothing;
+    const stride = catHeldByChild && !gamePaused ? heldCatPose(time / 1000, index).leg
+      : catWalking ? Math.sin(time / 120 + (index === 0 || index === 3 ? 0 : Math.PI)) * .45 : 0;
+    leg.rotation.x += (stride - leg.rotation.x) * (catHeldByChild && !gamePaused ? 1 : smoothing);
   }
   if (!gamePaused) {
     tailPivot.rotation.y = Math.sin(time / 350) * (catWalking ? .65 : .4);
@@ -489,7 +492,15 @@ renderer.setAnimationLoop((time) => {
     catHead.rotation.y += (look * headLookDirection * .45 - catHead.rotation.y) * smoothing;
     catHead.rotation.z += (look * headLookDirection * .08 - catHead.rotation.z) * smoothing;
   }
-  sleepSign.visible = sleeping;
+  if (catHeldByChild && !gamePaused) {
+    const pose = heldCatPose(time / 1000, 0);
+    meowSign.position.y = pose.meowHeight;
+    meowSign.scale.set(2.8 * pose.meowScale, 1.05 * pose.meowScale, 1);
+    meowSign.material.rotation = pose.meowTilt;
+  }
+  animateSleepLetters(sleeping, time / 1000);
+  for (const eye of catOpenEyes) eye.visible = !sleeping;
+  for (const eye of catClosedEyes) eye.visible = sleeping;
   const height = sleeping ? .65 : 1;
   cat.scale.y += (height - cat.scale.y) * smoothing;
   const tilt = resting && catRelaxation?.activity === "drink" ? .15 + Math.sin(time / 180) * .05 : 0;
@@ -855,8 +866,11 @@ async function connect() {
         else if (state.playing) child.heading = Math.atan2(catState.x - state.x, catState.z - state.z);
         setPositionTarget(child.mesh, state.x, 0, state.z);
       }
+      updateCarryHearts(childCatHearts[0], boy.playing && Boolean(catState.heldByKid));
+      updateCarryHearts(childCatHearts[1], girl.playing && Boolean(catState.heldByKid));
       const catHolder = girlState.playing ? girl.mesh : kid;
-      meowSign.visible = Boolean(catState.heldByKid);
+      catHeldByChild = Boolean(catState.heldByKid);
+      meowSign.visible = catHeldByChild;
       catRelaxation = catState.relax;
       catAirborne = catState.jumpProgress !== undefined;
       const resting = catRelaxation?.phase === "rest";
