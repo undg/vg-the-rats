@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
 import { createSofa } from "./sofa";
+import { Fireplace } from "./fireplace";
 import { createInteriorWallSegment } from "./interior-wall";
 import { createCage } from "./cage";
 import type { LevelDesign, LevelObject } from "../shared/level-design";
@@ -15,10 +16,6 @@ const milkMaterial = material(0xfff9e8);
 const woodMaterial = material(0x8d573c);
 const cushionMaterial = material(0xc77b70);
 const pillowMaterial = material(0xf1c3a5);
-const stoneMaterial = material(0xb69d87);
-const hearthMaterial = material(0x453b39);
-const fireMaterial = new THREE.MeshStandardMaterial({ color: 0xffa333, emissive: 0x8b3500 });
-const flameMaterial = new THREE.MeshStandardMaterial({ color: 0xffd36a, emissive: 0x9c4c00 });
 
 function box(group: THREE.Group, size: [number, number, number], position: [number, number, number], surface: THREE.Material) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), surface);
@@ -55,26 +52,10 @@ function createCatBed() {
   return group;
 }
 
-function createFireplace() {
-  const group = new THREE.Group();
-  box(group, [4, .3, 1.6], [0, .15, 0], stoneMaterial);
-  box(group, [.55, 2.6, 1.4], [-1.65, 1.6, 0], stoneMaterial);
-  box(group, [.55, 2.6, 1.4], [1.65, 1.6, 0], stoneMaterial);
-  box(group, [4, .45, 1.6], [0, 3.025, 0], stoneMaterial);
-  box(group, [2.8, 2.5, .25], [0, 1.55, -.55], hearthMaterial);
-  box(group, [2.5, .18, .8], [0, .4, .1], hearthMaterial);
-  for (const [x, size, surface] of [[-.55, .65, fireMaterial], [0, 1.1, flameMaterial], [.55, .8, fireMaterial]] as const) {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(.4, size, 5), surface);
-    flame.position.set(x, .48 + size / 2, .1);
-    group.add(flame);
-  }
-  return group;
-}
-
 const factories: Record<Exclude<LevelObject["type"], "cat" | "cage" | "wall">, () => THREE.Group> = {
   "milk-bowl": createMilkBowl,
   "cat-bed": createCatBed,
-  fireplace: createFireplace,
+  fireplace: () => new Fireplace(),
   sofa: createSofa,
   table: createTable,
   chair: createChair,

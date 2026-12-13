@@ -11,6 +11,7 @@ import { defaultLevelDesign, LEVEL_SLOT_COUNT, type LevelDesign } from "../share
 import { openDesigner } from "./designer";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { createLevelObjects } from "./cat-items";
+import { Fireplace } from "./fireplace";
 import { clampZoomLevel, pinchZoomLevel, savedZoomLevel, zoomLevels } from "./camera-zoom";
 import { joystickMovement } from "./joystick";
 import { createCageMovement, moveCagedRat, type CageMovement } from "./cage-movement";
@@ -425,6 +426,9 @@ const cameraTarget = new THREE.Vector3();
 let catHeight = 0;
 let lastFrame = 0;
 renderer.setAnimationLoop((time) => {
+  for (const object of levelObjects.children) {
+    if (object instanceof Fireplace) object.updateFlames(time / 1000);
+  }
   const dt = lastFrame ? Math.min((time - lastFrame) / 1000, .05) : 0;
   lastFrame = time;
   const smoothing = 1 - Math.exp(-12 * dt);
