@@ -21,6 +21,7 @@ import { updateHiddenIndicator, animateHiddenIndicator, disposeHiddenIndicator }
 import { updateCarryHearts, animateCarryHearts, disposeCarryHearts } from "./carry-hearts";
 import { createSleepLetters } from "./cat-sleep";
 import { heldCatPose } from "./cat-held";
+import { createDrinkSign, isCatDrinking } from "./cat-drink";
 import { createLeaderboard } from "./leaderboard";
 import "./style.css";
 
@@ -236,6 +237,7 @@ catTail.position.set(0, -.65, .95);
 tailPivot.add(catTail);
 cat.add(tailPivot);
 const animateSleepLetters = createSleepLetters(catHead);
+const animateDrinkSign = createDrinkSign(cat);
 const meowCanvas = document.createElement("canvas");
 meowCanvas.width = 256; meowCanvas.height = 96;
 const meowContext = meowCanvas.getContext("2d")!;
@@ -464,6 +466,10 @@ renderer.setAnimationLoop((time) => {
   const catTarget = positionTargets.get(cat);
   const resting = catRelaxation?.phase === "rest";
   const sleeping = resting && catRelaxation?.activity === "sleep" && !catAirborne;
+  const drinking = isCatDrinking(catRelaxation, catAirborne, catHeldByChild);
+  animateDrinkSign(drinking, time / 1000);
+  updateCarryHearts(cat, drinking);
+  animateCarryHearts(cat, time / 1000);
   const catWalking = catTarget && Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) > .03 && !gamePaused && !catAirborne && !resting;
   for (const [index, leg] of catLegs.entries()) {
     const stride = catHeldByChild && !gamePaused ? heldCatPose(time / 1000, index).leg
