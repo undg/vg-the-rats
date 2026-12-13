@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { defaultLevelDesign } from "../shared/level-design";
 import { levelFootprints } from "../shared/level-geometry";
 import { createLevelObjects } from "./cat-items";
+import { createCardboardBox } from "./rat-furniture";
 
 test("level rendering uses object positions and rotations without rendering the cat marker", () => {
   const design = defaultLevelDesign();
@@ -33,6 +34,14 @@ test("new furniture models fit their rotated designer footprints", () => {
     assert.ok(Math.abs(bounds.min.z - footprint.minZ) < 1e-6, footprint.type);
     assert.ok(Math.abs(bounds.max.z - footprint.maxZ) < 1e-6, footprint.type);
   }
+});
+
+test("cardboard box entrances remain open beneath the lid", () => {
+  const box = createCardboardBox();
+  box.updateMatrixWorld(true);
+  const ray = (y: number) => new THREE.Raycaster(new THREE.Vector3(0, y, -2), new THREE.Vector3(0, 0, 1)).intersectObject(box, true);
+  assert.equal(ray(.5).length, 0);
+  assert.ok(ray(1.25).length > 0);
 });
 
 test("rendered wall has a low opening where a rotated tunnel crosses it", () => {

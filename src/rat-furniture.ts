@@ -4,6 +4,9 @@ const wood = new THREE.MeshStandardMaterial({ color: 0x9d704a });
 const woodTop = new THREE.MeshStandardMaterial({ color: 0xc39564 });
 const cardboard = new THREE.MeshStandardMaterial({ color: 0xc79a60 });
 const tape = new THREE.MeshStandardMaterial({ color: 0xe2c58d });
+const cardboardEdge = new THREE.MeshStandardMaterial({ color: 0xa97a48 });
+const cardboardInk = new THREE.MeshStandardMaterial({ color: 0x79563c });
+const label = new THREE.MeshStandardMaterial({ color: 0xeee1bf });
 const tunnelMaterial = new THREE.MeshStandardMaterial({ color: 0x899b85 });
 
 function box(group: THREE.Group, size: [number, number, number], position: [number, number, number], material: THREE.Material) {
@@ -35,7 +38,22 @@ export function createCardboardBox() {
     box(group, [1.2, .5, .2], [0, 1.25, z], cardboard);
   }
   box(group, [2.4, .12, 2.4], [0, 1.5, 0], cardboard);
+  // Lid seams, tape and a shipping label sit within the box footprint.
+  for (const z of [-.95, .95]) box(group, [2.3, .01, .025], [0, 1.565, z], cardboardEdge);
   box(group, [.22, .02, 2.4], [0, 1.57, 0], tape);
+  box(group, [.62, .012, .48], [.63, 1.566, -.35], label);
+  for (const z of [-.48, -.38, -.28]) box(group, [.42, .006, .025], [.63, 1.575, z], cardboardInk);
+  for (const z of [-1.195, 1.195]) {
+    // Tape reinforces the top and the edges of both rat-sized entrances.
+    box(group, [.22, .3, .01], [0, 1.34, z], tape);
+    for (const x of [-.61, .61]) box(group, [.035, .98, .01], [x, .49, z], cardboardEdge);
+    box(group, [1.2, .035, .01], [0, 1.015, z], cardboardEdge);
+  }
+  for (const x of [-1.195, 1.195]) {
+    box(group, [.01, .035, 2.2], [x, 1.32, 0], cardboardEdge);
+    for (const z of [-.9, .9]) box(group, [.01, 1.1, .035], [x, .7, z], cardboardEdge);
+    for (const z of [-.16, 0, .16]) box(group, [.01, .035, .09], [x, .85, z], cardboardInk);
+  }
   return group;
 }
 
