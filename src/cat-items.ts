@@ -39,13 +39,19 @@ function createMilkBowl() {
 
 function createCatBed() {
   const group = new THREE.Group();
-  box(group, [4, .3, 3], [0, .3, 0], woodMaterial);
-  box(group, [3.5, .35, 2.5], [0, .625, 0], cushionMaterial);
-  box(group, [3.5, .9, .3], [0, 1, -1.35], woodMaterial);
-  box(group, [.3, .7, 3], [-1.85, .8, 0], woodMaterial);
-  box(group, [.3, .7, 3], [1.85, .8, 0], woodMaterial);
-  box(group, [1.1, .25, .7], [-.9, .925, -.7], pillowMaterial);
-  for (const x of [-1.6, 1.6]) for (const z of [-1.1, 1.1]) box(group, [.3, .3, .3], [x, .15, z], woodMaterial);
+  const oval = (size: [number, number, number], position: [number, number, number], surface: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), surface);
+    mesh.scale.set(...size);
+    mesh.position.set(...position);
+    group.add(mesh);
+  };
+  // Overlapping padded ovals form a soft, raised rim around the sleeping area.
+  oval([2, .3, 1.5], [0, .3, 0], cushionMaterial);
+  oval([1.7, .22, 1.2], [0, .54, 0], pillowMaterial);
+  for (const angle of Array.from({ length: 16 }, (_, i) => i * Math.PI / 8)) {
+    oval([.43, .35, .4], [1.65 * Math.cos(angle), .56, 1.15 * Math.sin(angle)], cushionMaterial);
+  }
+  oval([.55, .14, .35], [-.65, .77, -.45], pillowMaterial);
   return group;
 }
 
