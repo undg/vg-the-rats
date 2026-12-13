@@ -23,11 +23,13 @@ import { createSleepLetters } from "./cat-sleep";
 import { heldCatPose } from "./cat-held";
 import { createDrinkSign, isCatDrinking } from "./cat-drink";
 import { createLeaderboard } from "./leaderboard";
+import type { SoundEvent, SoundLoop } from "../shared/sounds";
+import { createSounds } from "./sounds";
 import "./style.css";
 
 type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; scoreEffect?: "bonus" | "loss"; hidden?: boolean; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
 type ChildState = { x: number; z: number; carrying: string | null; playing: boolean };
-type World = { rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
+type World = { sounds: SoundLoop[]; rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = '<div id="game"></div><div id="score" hidden>Score: 0</div><div class="panel"><details><summary aria-label="Game menu" title="Game menu">☰</summary><div class="menu"><label for="name">Name (optional)</label><input id="name" maxlength="20" placeholder="Your name"><div id="colors"></div><label for="zoom">Camera zoom</label><select id="zoom"></select><button id="restart" type="button" disabled>Restart</button><p id="status" role="status">Connecting…</p><div id="players"></div><p>Hold the mouse button to steer toward a point. Drag the joystick to move on touch devices.</p></div></details></div><section id="puzzle" hidden aria-label="Cage escape puzzle"><div id="puzzle-progress"></div><div class="escape-track" aria-hidden="true"><span id="escape-rat">🐀</span><span>🚪</span></div><h2 id="puzzle-question"></h2><div id="puzzle-choices"></div><p id="puzzle-feedback" role="status"></p></section><div id="game-hint" hidden></div>';
@@ -127,6 +129,19 @@ for (const [index] of zoomLevels.entries()) {
 }
 zoom.value = String(savedZoomLevel(localStorage.getItem("camera-zoom")));
 zoom.addEventListener("change", () => localStorage.setItem("camera-zoom", zoom.value));
+const soundLabel = document.createElement("label");
+soundLabel.className = "sound-toggle";
+const soundEnabled = document.createElement("input");
+soundEnabled.type = "checkbox";
+soundEnabled.checked = localStorage.getItem("sound-muted") !== "true";
+soundLabel.append(soundEnabled, " Sound effects");
+zoom.after(soundLabel);
+let setSoundMuted = (_muted: boolean) => {};
+soundEnabled.addEventListener("change", () => {
+  const muted = !soundEnabled.checked;
+  localStorage.setItem("sound-muted", String(muted));
+  setSoundMuted(muted);
+});
 function setZoomLevel(level: number) {
   zoom.value = String(clampZoomLevel(level));
   localStorage.setItem("camera-zoom", zoom.value);
@@ -749,6 +764,9 @@ async function connect() {
     const feedback = document.querySelector<HTMLElement>("#puzzle-feedback")!;
     let selectedAnswer: HTMLButtonElement | undefined;
     let answerTimer: ReturnType<typeof setTimeout> | undefined;
+    const sounds = createSounds(() => meshes.get(room.sessionId)?.position ?? camera.position, !soundEnabled.checked);
+    setSoundMuted = sounds.setMuted;
+    room.onMessage("sound", (event: SoundEvent) => sounds.oneShot(event));
     room.onMessage("level", ({ design }: { design: LevelDesign }) => displayLevel(design));
     room.onMessage("editing", ({ editor }: { editor: string | null }) => {
       const wasPaused = gamePaused;
@@ -758,6 +776,7 @@ async function connect() {
       document.body.classList.toggle("game-paused", gamePaused);
       restart.disabled = gamePaused;
       if (editor) {
+        sounds.stop();
         hideJoystick();
         activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined;
         clearTimeout(answerTimer); selectedAnswer = undefined;
@@ -773,6 +792,7 @@ async function connect() {
       ownRoofHeight = y;
     });
     room.onDrop(() => {
+      sounds.stop();
       hideJoystick();
       clearTimeout(answerTimer);
       selectedAnswer = undefined;
@@ -790,6 +810,7 @@ async function connect() {
       room.send("reset");
     });
     room.onMessage("reset", () => {
+      sounds.stop();
       hideJoystick();
       clearTimeout(answerTimer);
       selectedAnswer = undefined;
@@ -862,7 +883,8 @@ async function connect() {
         answerTimer = setTimeout(showResult, 350);
       } else showResult();
     });
-    room.onMessage("world", ({ rats, cat: catState, kid: kidState, girl: girlState }: World) => {
+    room.onMessage("world", ({ sounds: activeSounds, rats, cat: catState, kid: kidState, girl: girlState }: World) => {
+      sounds.update(activeSounds);
       for (const [child, state] of [[boy, kidState], [girl, girlState]] as const) {
         child.mesh.visible = true;
         child.playing = state.playing;
@@ -937,7 +959,7 @@ async function connect() {
       updateLeaderboard(rats);
     });
     room.send("resume");
-    room.onLeave(() => { hideJoystick(); activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColors = () => {}; });
+    room.onLeave(() => { sounds.dispose(); setSoundMuted = () => {}; hideJoystick(); activePointer = undefined; pointerTarget = undefined; pointerScreen = undefined; nameInput.removeEventListener("change", saveName); updateLeaderboard([]); clearTimeout(answerTimer); status.textContent = "Disconnected. Refresh to rejoin."; score.hidden = true; restart.disabled = true; puzzle.hidden = true; gameHint.hidden = true; ownRatState = undefined; started = false; sendMoveWith = () => {}; sendColors = () => {}; });
   } catch {
     status.textContent = "Could not connect. Check the server and refresh.";
   }

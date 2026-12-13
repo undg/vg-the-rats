@@ -18,6 +18,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .coat-colors input:focus-visible + span { outline: 3px solid #f4bf62; outline-offset: 3px; }
 .menu label[for="zoom"] { margin-top: .75rem; }
 #zoom { font: inherit; padding: .5rem; border: 0; border-radius: 5px; }
+.menu .sound-toggle { display: flex; align-items: center; gap: .4rem; min-height: 44px; margin: .25rem 0 0; cursor: pointer; }
 p { margin: .5rem 0; }
 input, button { font: inherit; padding: .5rem; border: 0; border-radius: 5px; }
 button { cursor: pointer; background: #f4bf62; }

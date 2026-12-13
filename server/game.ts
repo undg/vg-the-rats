@@ -8,7 +8,7 @@ export { CAGE } from "../shared/level";
 type Surface = "cage" | "fireplace" | "sofa";
 type Jump = { jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; jumpEndSurface?: Surface; jumpEndSurfaceId?: string; jumpStartY?: number; jumpEndY?: number; surfaceId?: string };
 export type Rat = Jump & { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; surface?: Surface };
-export type Cat = Jump & { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation; surface?: Surface; heldByKid?: boolean };
+export type Cat = Jump & { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation; surface?: Surface; heldByKid?: boolean; alerted?: boolean };
 export const CAT_START_SPEED = 3.5;
 const SCORE_RATE = 17;
 const FREE_MULTIPLIER = 67;
@@ -26,7 +26,7 @@ const raisedSurfaces = [
 const HIGH_RISK_MULTIPLIER = 670;
 const HIGH_RISK_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
-function isNearMilkBowl(point: { x: number; z: number }, milkBowls: LevelRuntime["milkBowls"]) {
+export function isNearMilkBowl(point: { x: number; z: number }, milkBowls: LevelRuntime["milkBowls"]) {
   return milkBowls.some((milkBowl) => {
     const x = Math.max(0, Math.abs(point.x - milkBowl.x) - milkBowl.width / 2);
     const z = Math.max(0, Math.abs(point.z - milkBowl.z) - milkBowl.depth / 2);
@@ -127,7 +127,7 @@ export function removeRat(rats: Map<string, Rat>, cat: Cat, id: string) {
   if (cat.carrying === id) cat.carrying = null;
 }
 
-export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: LevelRuntime = defaultLevelRuntime) {
+export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: LevelRuntime = defaultLevelRuntime, onAlert?: () => void) {
   const { cage: CAGE, obstacles: OBSTACLES, ratObstacles: RAT_OBSTACLES, surfaces: raisedSurfaces, milkBowls } = level;
   const surfaceFor = (character: Rat | Cat) => raisedSurfaces.find((item) => item.id === character.surfaceId)
     ?? raisedSurfaces.find((item) => item.surface === (character.surface ?? "cage") && Math.abs(character.x - item.x) <= item.width / 2 + .01 && Math.abs(character.z - item.z) <= item.depth / 2 + .01)
@@ -196,7 +196,7 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
     }
   }
 
-  if (cat.heldByKid) return;
+  if (cat.heldByKid) { cat.alerted = false; return; }
   let carried = cat.carrying ? rats.get(cat.carrying) : undefined;
   if (cat.carrying && !carried) cat.carrying = null;
   if (cat.jumpProgress !== undefined) {
@@ -256,6 +256,9 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
     }
     return !!pursuitRoute;
   });
+  const alerted = Boolean(pursued && priority(pursued));
+  if (alerted && !cat.alerted) onAlert?.();
+  cat.alerted = alerted;
   const target = carried ? cageTarget : pursued;
   const pursuedSofa = pursued && isOnSofa(pursued) ? surfaceFor(pursued) : undefined;
   const sofa = cat.surface === "sofa" ? surfaceFor(cat) : pursuedSofa ?? level.sofas.reduce((nearest, item) =>

@@ -10,6 +10,8 @@ Two children walk around without chasing anyone. Run into either child to be car
 
 Use **Restart** in the ☰ menu to start a fresh rat on the cage roof. This clears your score and escape progress without affecting other players or your saved name. Your score gains 1139 points per second while free, or 11390 per second near a milk bowl or on a sofa or cat bed. The cat prioritizes rats near a bowl or on a sofa or cat bed and moves at double speed when chasing a bowl rat or while any rat is on a sofa or cat bed. The cat closes its eyes and dreams with floating Zs while sleeping on a sofa or cat bed. A happy, heart-filled “YUM!” appears while it drinks milk. It finishes sleeping or drinking before chasing rats. It skips rats it cannot reach and can pursue them again if a route opens. Your score loses 119 points per second in the cage and 51 per second on the cage roof or fireplace, down to zero. It pauses while being carried or jumping. Animated bursts above rats show when they earn a bonus or lose points; a masked ninja badge marks rats hidden under furniture.
 
+Sound effects play when the corresponding files are supplied; see [sound effects](docs/sound-effects.md) for filenames and specifications. Use **Sound effects** in the ☰ menu to turn them off or on; the choice is saved in the browser. Browser playback may require interaction first.
+
 ## Run locally
 
 Requires Node.js 22 or newer.

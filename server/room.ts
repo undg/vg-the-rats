@@ -7,6 +7,9 @@ import { levels, levelEdits } from "./levels";
 import { createLevelRuntime } from "./level-runtime";
 import { contactPositions, createKid, releaseKidRat, updateKid } from "./kid";
 import type { StoredLevel } from "./level-store";
+import { captureCarriers, catchSounds, cageSound } from "./catch-sounds";
+import { soundLoops } from "./sound-loops";
+import type { SoundLoop } from "../shared/sounds";
 type PlayerRat = Rat & { color: string; colors: RatCoatColors };
 export class GameRoom extends Room {
   maxClients = 10;
@@ -22,6 +25,7 @@ export class GameRoom extends Room {
   private revision = 0;
   private stopLevelUpdates?: () => void;
   private editor: string | null = null;
+  private meowRemaining = 10 + Math.random() * 20;
 
   async onCreate(options: { level?: number } = {}) {
     const slot = options.level ?? 1;
@@ -96,6 +100,7 @@ export class GameRoom extends Room {
       if (result === "escaped") {
         this.puzzles.delete(client.sessionId);
         placeRatOnRoof(rat, [...this.rats.values(), ...this.disconnected.values()], this.geometry.cage);
+        this.broadcast("sound", { sound: "ratEscapes", x: rat.x, z: rat.z });
         client.send("puzzle", { result });
       } else {
         client.send("puzzle", { result, question: puzzles.view() });
@@ -103,11 +108,31 @@ export class GameRoom extends Room {
     });
     this.setSimulationInterval((milliseconds) => {
       const dt = Math.min(milliseconds / 1000, 0.1);
+      let loops: SoundLoop[] = [];
       if (!this.editor) {
+        let carriers = captureCarriers(this.cat, [this.kid, this.girl]);
+        const broadcastCatches = () => {
+          const current = captureCarriers(this.cat, [this.kid, this.girl]);
+          for (const sound of catchSounds(carriers, current)) this.broadcast("sound", sound);
+          carriers = current;
+        };
         const previous = contactPositions(this.rats, this.cat);
-        updateGame(this.rats, this.cat, dt, this.geometry);
+        updateGame(this.rats, this.cat, dt, this.geometry, () => {
+          this.broadcast("sound", { sound: "catNoticesRat", x: this.cat.x, z: this.cat.z });
+        });
+        const delivered = cageSound(carriers.cat.carrying, this.rats);
+        if (delivered) this.broadcast("sound", delivered);
+        broadcastCatches();
         updateKid(this.kid, this.rats, this.cat, previous, dt, this.geometry, this.disconnected.values(), [this.girl]);
+        broadcastCatches();
         updateKid(this.girl, this.rats, this.cat, previous, dt, this.geometry, this.disconnected.values(), [this.kid]);
+        broadcastCatches();
+        loops = soundLoops(this.rats.values(), this.cat, previous.rats, this.geometry);
+        this.meowRemaining -= dt;
+        if (this.meowRemaining <= 0) {
+          this.broadcast("sound", { sound: "catMeow", x: this.cat.x, z: this.cat.z });
+          this.meowRemaining = 10 + Math.random() * 20;
+        }
       }
       for (const client of this.clients) {
         if (!this.editor && this.rats.get(client.sessionId)?.state === "caged" && !this.puzzles.has(client.sessionId)) {
@@ -116,7 +141,7 @@ export class GameRoom extends Room {
           client.send("puzzle", { result: "start", question: puzzles.view() });
         }
       }
-      this.broadcast("world", { rats: [...this.rats.values()].map((rat) => {
+      this.broadcast("world", { sounds: loops, rats: [...this.rats.values()].map((rat) => {
         const { id, name, color, colors, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
         return { id, name, color, colors, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), scoreEffect: this.editor ? undefined : ratScoreEffect(rat, this.geometry), hidden: ratIsHidden(rat, this.geometry), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
