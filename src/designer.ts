@@ -189,13 +189,6 @@ export async function openDesigner(slot: number, name: string) {
   canvas.addEventListener("lostpointercapture", stopDragging);
   rotate.onclick = () => { if (!closing && selected) { selected.rotation = ((selected.rotation + 90) % 360) as Rotation; changed(); draw(); } };
   remove.onclick = () => { if (!closing && selected && !remove.disabled) { design.objects.splice(design.objects.indexOf(selected), 1); selected = undefined; changed(); draw(); } };
-  for (const type of REQUIRED_OBJECT_TYPES) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `Select ${type}`;
-    button.onclick = () => { selected = design.objects.find((object) => object.type === type); draw(); };
-    panel.querySelector("[data-palette]")!.append(button);
-  }
   for (const item of DESIGNER_PALETTE) {
     const button = document.createElement("button");
     button.type = "button";
