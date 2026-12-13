@@ -2,6 +2,8 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { CAT_ITEMS, RAT_LIMIT_Z, RAT_RADIUS, OBSTACLES } from "../shared/level";
 import { isBlocked } from "../shared/collision";
+import { defaultLevelDesign } from "../shared/level-design";
+import { createLevelRuntime } from "./level-runtime";
 import { CAT_START_SPEED, FIREPLACE_HEIGHT, isRatOnFloor, ratHeight, updateGame, type Cat, type Rat } from "./game";
 
 const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
@@ -44,6 +46,42 @@ for (const [x, z, dx, dz] of [
     assert.equal(rat.jumpEndSurface, undefined);
   });
 }
+
+test("rats climb kitchen appliances, remain safe, and jump down", () => {
+  for (const [type, height] of [["fridge", 3.6], ["sink", 1.83], ["dishwasher", 2.1], ["washing-machine", 2.1]] as const) {
+    const design = defaultLevelDesign();
+    design.objects.push({ id: "appliance", type, x: -16, z: 12, rotation: 90 });
+    const level = createLevelRuntime(design);
+    const surface = level.surfaces.find((item) => item.id === "appliance")!;
+    const rat = ratAt(surface.x, surface.z + surface.depth / 2 + RAT_RADIUS + .1);
+    rat.dz = -1;
+    const cat = distantCat(), rats = new Map([[rat.id, rat]]);
+    for (let i = 0; i < 30 && rat.state === "free"; i++) updateGame(rats, cat, .05, level);
+    assert.equal(rat.state, "jumping", type);
+    if (type === "fridge") {
+      const x = rat.x, z = rat.z;
+      updateGame(rats, cat, .6, level);
+      assert.ok(ratHeight(rat) > 0 && ratHeight(rat) < height);
+      assert.equal(rat.x, x); assert.equal(rat.z, z);
+      updateGame(rats, cat, .9, level);
+    } else updateGame(rats, cat, .4, level);
+    assert.equal(rat.surface, type);
+    assert.equal(rat.surfaceId, "appliance");
+    assert.equal(ratHeight(rat), height);
+    rat.dz = 0; rat.vz = 0;
+    const score = rat.score;
+    cat.x = rat.x; cat.z = rat.z + 3;
+    updateGame(rats, cat, .1, level);
+    assert.equal(rat.score, score - 5.1);
+    assert.equal(cat.carrying, null);
+    cat.x = 20; cat.z = 15;
+    rat.dz = 1;
+    for (let i = 0; i < 30 && rats.get(rat.id)?.state === "roof"; i++) updateGame(rats, cat, .05, level);
+    assert.equal(rat.state, "jumping");
+    updateGame(rats, cat, .4, level);
+    assert.equal(rat.state, "free");
+  }
+});
 
 test("both safe surfaces lose 51 points per second without going below zero", () => {
   for (const surface of [undefined, "fireplace"] as const) {

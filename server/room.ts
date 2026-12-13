@@ -144,7 +144,7 @@ export class GameRoom extends Room {
       this.broadcast("world", { sounds: loops, rats: [...this.rats.values()].map((rat) => {
         const { id, name, color, colors, x, z, state, score, jumpProgress, surface } = rat;
         const puzzle = state === "caged" ? this.puzzles.get(id)?.view() : undefined;
-        return { id, name, color, colors, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), scoreEffect: this.editor ? undefined : ratScoreEffect(rat, this.geometry), hidden: ratIsHidden(rat, this.geometry), jumpProgress, escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
+        return { id, name, color, colors, x, z, y: ratHeight(rat), state, surface, carrier: state === "carried" ? (this.kid.carrying === id ? "kid" : this.girl.carrying === id ? "girl" : "cat") : undefined, score: Math.floor(score), scoreEffect: this.editor ? undefined : ratScoreEffect(rat, this.geometry), hidden: ratIsHidden(rat, this.geometry), jumpProgress, climbing: rat.state === "jumping" && rat.jumpEndSurface === "fridge", escapeProgress: puzzle && { solved: puzzle.solved, total: puzzle.total } };
       }), cat: { ...this.cat, y: this.cat.heldByKid ? 1.3 : catHeight(this.cat) }, kid: { x: this.kid.x, z: this.kid.z, carrying: this.kid.carrying, playing: this.kid.playRemaining > 0 }, girl: { x: this.girl.x, z: this.girl.z, carrying: this.girl.carrying, playing: this.girl.playRemaining > 0 } });
     }, 50);
   }

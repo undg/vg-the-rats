@@ -1,11 +1,11 @@
-import { CAGE, CAT_BOUNDS, CAT_ITEMS, CAT_RADIUS, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
+import { CAGE, CAT_BOUNDS, CAT_RADIUS, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
 import { isBlocked, moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 import { defaultLevelRuntime, type LevelRuntime } from "./level-runtime";
 export { CAGE } from "../shared/level";
 
-type Surface = "cage" | "fireplace" | "sofa";
+type Surface = "cage" | "fireplace" | "sofa" | "fridge" | "sink" | "dishwasher" | "washing-machine";
 type Jump = { jumpProgress?: number; jumpStart?: { x: number; z: number }; jumpEnd?: { x: number; z: number }; jumpEndSurface?: Surface; jumpEndSurfaceId?: string; jumpStartY?: number; jumpEndY?: number; surfaceId?: string };
 export type Rat = Jump & { id: string; name: string; x: number; z: number; dx: number; dz: number; vx: number; vz: number; score: number; state: "free" | "carried" | "caged" | "roof" | "jumping"; surface?: Surface };
 export type Cat = Jump & { x: number; z: number; carrying: string | null; speed: number; relax?: CatRelaxation; surface?: Surface; heldByKid?: boolean; alerted?: boolean };
@@ -15,14 +15,11 @@ const FREE_MULTIPLIER = 67;
 const CAGED_MULTIPLIER = 7;
 const SAFE_SURFACE_MULTIPLIER = 3;
 export const FIREPLACE_HEIGHT = 3.25;
-const fireplace = CAT_ITEMS.find((item) => item.type === "fireplace")!;
-const sofa = CAT_ITEMS.find((item) => item.type === "sofa")!;
 export const SOFA_HEIGHT = .8;
-const raisedSurfaces = [
-  { ...CAGE, width: 4.4, depth: 4.4, surface: "cage", height: 2 },
-  { ...fireplace, surface: "fireplace", height: FIREPLACE_HEIGHT },
-  { ...sofa, surface: "sofa", height: SOFA_HEIGHT },
-] as const;
+const surfaceHeights: Record<Surface, number> = {
+  cage: 2, fireplace: FIREPLACE_HEIGHT, sofa: SOFA_HEIGHT,
+  fridge: 3.6, sink: 1.83, dishwasher: 2.1, "washing-machine": 2.1,
+};
 const HIGH_RISK_MULTIPLIER = 670;
 const HIGH_RISK_PURSUIT_SPEED_MULTIPLIER = 2;
 export const MILK_BOWL_PROXIMITY = .3;
@@ -52,11 +49,12 @@ export function isRatOnFloor(rat: Rat) {
 
 function jumpHeight(jump: Jump) {
   const progress = jump.jumpProgress ?? 0;
+  if (jump.jumpEndSurface === "fridge") return (jump.jumpEndY ?? 0) * Math.min(1, progress / .8);
   return (jump.jumpStartY ?? 2) * (1 - progress) + (jump.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
 }
 
 export function ratHeight(rat: Rat) {
-  if (rat.state === "roof") return raisedSurfaces.find((item) => item.surface === (rat.surface ?? "cage"))!.height;
+  if (rat.state === "roof") return surfaceHeights[rat.surface ?? "cage"];
   return rat.state === "jumping" ? jumpHeight(rat) : 0;
 }
 
@@ -66,7 +64,7 @@ export function catHeight(cat: Cat) {
 
 function startJump(character: Rat | Cat, end: { x: number; z: number }, endSurface?: Surface, endSurfaceId?: string) {
   character.jumpStartY = "state" in character ? ratHeight(character) : catHeight(character);
-  character.jumpEndY = raisedSurfaces.find((item) => item.surface === endSurface)?.height ?? 0;
+  character.jumpEndY = endSurface ? surfaceHeights[endSurface] : 0;
   character.jumpStart = { x: character.x, z: character.z };
   character.jumpEnd = end;
   character.jumpEndSurface = endSurface;
@@ -76,11 +74,12 @@ function startJump(character: Rat | Cat, end: { x: number; z: number }, endSurfa
 }
 
 function advanceJump(character: Rat | Cat, dt: number) {
-  character.jumpProgress = Math.min(1, (character.jumpProgress ?? 0) + dt / .4);
+  character.jumpProgress = Math.min(1, (character.jumpProgress ?? 0) + dt / (character.jumpEndSurface === "fridge" ? 1.5 : .4));
   if (character.jumpProgress > 1 - 1e-9) character.jumpProgress = 1;
   if (character.jumpStart && character.jumpEnd) {
-    character.x = character.jumpStart.x + (character.jumpEnd.x - character.jumpStart.x) * character.jumpProgress;
-    character.z = character.jumpStart.z + (character.jumpEnd.z - character.jumpStart.z) * character.jumpProgress;
+    const horizontalProgress = character.jumpEndSurface === "fridge" ? Math.max(0, (character.jumpProgress - .8) / .2) : character.jumpProgress;
+    character.x = character.jumpStart.x + (character.jumpEnd.x - character.jumpStart.x) * horizontalProgress;
+    character.z = character.jumpStart.z + (character.jumpEnd.z - character.jumpStart.z) * horizontalProgress;
   }
   if (character.jumpProgress === 1) {
     if ("state" in character) character.state = character.jumpEndSurface ? "roof" : "free";

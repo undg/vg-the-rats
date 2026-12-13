@@ -27,7 +27,7 @@ import type { SoundEvent, SoundLoop } from "../shared/sounds";
 import { createSounds } from "./sounds";
 import "./style.css";
 
-type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; scoreEffect?: "bonus" | "loss"; hidden?: boolean; jumpProgress?: number; escapeProgress?: { solved: number; total: number } };
+type Rat = { id: string; name: string; color: string; colors: RatCoatColors; x: number; z: number; y: number; surface?: "cage" | "fireplace" | "sofa" | "fridge" | "sink" | "dishwasher" | "washing-machine"; state: "free" | "carried" | "caged" | "roof" | "jumping"; carrier?: "cat" | "kid" | "girl"; score: number; scoreEffect?: "bonus" | "loss"; hidden?: boolean; jumpProgress?: number; climbing?: boolean; escapeProgress?: { solved: number; total: number } };
 type ChildState = { x: number; z: number; carrying: string | null; playing: boolean };
 type World = { sounds: SoundLoop[]; rats: Rat[]; cat: { x: number; z: number; y: number; carrying: string | null; heldByKid?: boolean; jumpProgress?: number; relax?: CatRelaxation }; kid: ChildState; girl: ChildState };
 type PuzzleMessage = { result: "start" | "wrong" | "next" | "escaped"; question?: { id: number; prompt: string; choices: string[]; solved: number; total: number } };
@@ -371,12 +371,13 @@ const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
 const ratEyes = new WeakMap<THREE.Group, THREE.Mesh[]>();
 const ratCoats = new WeakMap<THREE.Group, ReturnType<typeof createRatCoat>>();
-const ratGaits = new WeakMap<THREE.Group, { legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[]; phase: number; weight: number; grounded: boolean; previous?: { x: number; z: number } }>();
+const ratGaits = new WeakMap<THREE.Group, { legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[]; phase: number; weight: number; grounded: boolean; climbing?: boolean; previous?: { x: number; y: number; z: number } }>();
 const ratTails = new WeakMap<THREE.Group, { segments: THREE.Mesh[]; points: ReturnType<typeof createRatTail>; height: number }>();
 const tailUp = new THREE.Vector3(0, 1, 0);
 const tailRoot = new THREE.Vector3(), tailStart = new THREE.Vector3(), tailEnd = new THREE.Vector3();
 function createRat(color: string, colors: RatCoatColors, id: string) {
   const group = new THREE.Group();
+  group.rotation.order = "YXZ";
   const material = new THREE.MeshStandardMaterial({ color });
   ratMaterials.set(group, material);
   oval(group, material, [0, .35, -.15], [.46, .34, .68]);
@@ -542,10 +543,10 @@ renderer.setAnimationLoop((time) => {
     animateHiddenIndicator(mesh, time / 1000, hasScoreIndicator);
     animateCarryHearts(mesh, time / 1000);
     const gait = ratGaits.get(mesh)!;
-    const distance = gait.previous ? Math.hypot(mesh.position.x - gait.previous.x, mesh.position.z - gait.previous.z) : 0;
-    gait.previous = { x: mesh.position.x, z: mesh.position.z };
+    const distance = gait.previous ? Math.hypot(mesh.position.x - gait.previous.x, gait.climbing ? mesh.position.y - gait.previous.y : 0, mesh.position.z - gait.previous.z) : 0;
+    gait.previous = { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z };
     if (!gamePaused) {
-      const moving = gait.grounded && distance < 3;
+      const moving = (gait.grounded || gait.climbing) && distance < 3;
       const speed = moving && dt > 0 ? distance / dt : 0;
       gait.weight += (Math.min(speed / 2, 1) - gait.weight) * (1 - Math.exp(-20 * dt));
       if (moving) gait.phase = (gait.phase + distance * 2 * Math.PI / RAT_STRIDE_LENGTH) % (2 * Math.PI);
@@ -783,11 +784,11 @@ async function connect() {
       } else if (wasPaused) room.send("resume");
       void refreshEditing();
     });
-    room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: "cage" | "fireplace" | "sofa" }) => {
+    room.onMessage("resume", ({ state, y, surface }: { state: Rat["state"] | null; y: number; surface?: Rat["surface"] }) => {
       started = state !== null;
       status.textContent = state === null ? "Waiting for your rat…" : "Connected";
       gameHint.hidden = state !== "roof";
-      gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa or cat bed" : surface === "fireplace" ? "Hold to walk off the fireplace" : "Hold to walk off the cage" : "";
+      gameHint.textContent = state === "roof" ? surface === "sofa" ? "Hold to walk off the sofa or cat bed" : surface === "cage" || !surface ? "Hold to walk off the cage" : "Hold to walk off the safe surface" : "";
       ownRatState = state ?? undefined;
       ownRoofHeight = y;
     });
@@ -919,6 +920,8 @@ async function connect() {
           if (Math.hypot(x, z) > .001) mesh.rotation.y = Math.atan2(x, z);
         }
         ratGaits.get(mesh)!.grounded = rat.state !== "carried" && rat.state !== "jumping";
+        ratGaits.get(mesh)!.climbing = rat.climbing;
+        mesh.rotation.x = rat.climbing ? -Math.PI / 3 : 0;
         ratCoats.get(mesh)!.update(rat.colors);
         for (const eye of ratEyes.get(mesh)!) eye.material = rat.color === "#000000" ? cream : dark;
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
@@ -951,7 +954,7 @@ async function connect() {
           score.hidden = false;
           score.textContent = `Score: ${rat.score}`;
           restart.disabled = gamePaused;
-          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? rat.carrier === "kid" || rat.carrier === "girl" ? "The child is carrying you to the cage roof." : "The cat caught you!" : rat.state === "roof" ? rat.surface === "sofa" ? "Sofa or cat-bed bonus! The cat can jump up here." : rat.surface === "fireplace" ? "Safe on the fireplace. Score decreases while resting." : "Hold to walk off the cage." : "Connected";
+          status.textContent = rat.state === "caged" ? "Solve the puzzles to escape!" : rat.state === "carried" ? rat.carrier === "kid" || rat.carrier === "girl" ? "The child is carrying you to the cage roof." : "The cat caught you!" : rat.state === "roof" ? rat.surface === "sofa" ? "Sofa or cat-bed bonus! The cat can jump up here." : rat.surface === "cage" || !rat.surface ? "Hold to walk off the cage." : "Safe here. Score decreases while resting." : "Connected";
         }
       }
       if (pointerTarget) sendMove();
