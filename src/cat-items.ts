@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CAT_ITEMS, INTERIOR_WALLS } from "../shared/level";
+import { fabric } from "./surface-textures";
 import { createSofa } from "./sofa";
 import { Fireplace } from "./fireplace";
 import { createFridge, createSink, createDishwasher, createWashingMachine } from "./kitchen";
@@ -15,9 +16,8 @@ const material = (color: number) => new THREE.MeshStandardMaterial({ color });
 const bowlMaterial = new THREE.MeshStandardMaterial({ color: 0x5f9fb9, roughness: .38 });
 const bowlTrim = material(0xd8edf0);
 const milkMaterial = new THREE.MeshStandardMaterial({ color: 0xfff9e8, roughness: .4 });
-const woodMaterial = material(0x8d573c);
-const cushionMaterial = material(0xc77b70);
-const pillowMaterial = material(0xf1c3a5);
+const cushionMaterial = fabric(0xc77b70);
+const pillowMaterial = fabric(0xf1c3a5);
 
 function box(group: THREE.Group, size: [number, number, number], position: [number, number, number], surface: THREE.Material) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), surface);
@@ -57,12 +57,18 @@ function createCatBed() {
     mesh.position.set(...position);
     group.add(mesh);
   };
-  // Overlapping padded ovals form a soft, raised rim around the sleeping area.
   oval([2, .3, 1.5], [0, .3, 0], cushionMaterial);
   oval([1.7, .22, 1.2], [0, .54, 0], pillowMaterial);
-  for (const angle of Array.from({ length: 16 }, (_, i) => i * Math.PI / 8)) {
-    oval([.43, .35, .4], [1.65 * Math.cos(angle), .56, 1.15 * Math.sin(angle)], cushionMaterial);
-  }
+  const bolster = new THREE.Mesh(new THREE.TorusGeometry(1.62, .38, 24, 80), cushionMaterial);
+  bolster.rotation.x = Math.PI / 2;
+  bolster.scale.set(1, .75, .92);
+  bolster.position.y = .55;
+  group.add(bolster);
+  const piping = new THREE.Mesh(new THREE.TorusGeometry(1.62, .022, 8, 80), pillowMaterial);
+  piping.rotation.x = Math.PI / 2;
+  piping.scale.y = .75;
+  piping.position.y = .89;
+  group.add(piping);
   oval([.55, .14, .35], [-.65, .77, -.45], pillowMaterial);
   return group;
 }

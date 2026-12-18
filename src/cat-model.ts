@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
 import { heldCatPose } from "./cat-held";
 
 // Bake the markings once. Sphere UVs run around the animal and along its spine.
@@ -42,10 +43,47 @@ function coat(part: "body" | "face" | "tail" | "leg") {
   return new THREE.MeshStandardMaterial({ map, roughness: 1 });
 }
 
-export function catTurn(current: number, target: number, dt: number) {
+// One batch of tapered tufts per moving surface. Sample the coat UV at
+// each root so the stripe pattern continues all the way out to the tips.
+function fluff(mesh: THREE.Mesh, count: number, length: number, groom: THREE.Vector3, face = false) {
+  if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+  const sampler = new MeshSurfaceSampler(mesh).build();
+  const root = new THREE.Vector3(), normal = new THREE.Vector3(), uv = new THREE.Vector2();
+  const width = new THREE.Vector3(), tip = new THREE.Vector3();
+  const positions = [], normals = [], uvs = [];
+  for (let i = 0; i < count; i++) {
+    sampler.sample(root, normal, undefined, uv);
+    if (face && root.z > .62) continue;
+    width.randomDirection().cross(normal).normalize().multiplyScalar(length * .23);
+    tip.copy(root).addScaledVector(normal, length * (.48 + Math.random() * .65))
+      .addScaledVector(groom, length).addScaledVector(width, Math.random() * 2 - 1);
+    positions.push(root.x - width.x, root.y - width.y, root.z - width.z,
+      root.x + width.x, root.y + width.y, root.z + width.z, tip.x, tip.y, tip.z);
+    for (let j = 0; j < 3; j++) {
+      normals.push(normal.x, normal.y, normal.z);
+      uvs.push(uv.x, uv.y);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  const material = mesh.material.clone();
+  material.side = THREE.DoubleSide;
+  mesh.add(new THREE.Mesh(geometry, material));
+}
+
+export function catTurn(current: number, target: number, dt: number, velocity = 0) {
   const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
-  const step = THREE.MathUtils.clamp(delta * (1 - Math.exp(-12 * dt)), -8 * dt, 8 * dt);
-  return { heading: current + step, lead: THREE.MathUtils.clamp(delta - step, -.48, .48) };
+  // Critically damped steering eases into corners and absorbs small path corrections.
+  const decay = Math.exp(-13 * dt);
+  const change = (velocity - 13 * delta) * dt;
+  const step = THREE.MathUtils.clamp(delta + (change - delta) * decay, -6 * dt, 6 * dt);
+  return {
+    heading: current + step,
+    velocity: THREE.MathUtils.clamp((velocity - 13 * change) * decay, -6, 6),
+    lead: THREE.MathUtils.clamp(delta - step, -.4, .4),
+  };
 }
 
 export function createCat() {
@@ -86,9 +124,10 @@ export function createCat() {
     vertices.setZ(i, vertices.getZ(i) * (.85 + .24 * width) - .14 * z * z);
   }
   body.geometry.computeVertexNormals();
+  fluff(body, 11000, .14, new THREE.Vector3(0, -.76, 0));
   oval(torso, limb, 0, .85, .55, .36, .46, .34).rotation.x = .52;
   oval(torso, cream, 0, .72, .66, .27, .34, .22);
-  oval(catHead, face, 0, 0, 0, .44, .385, .39);
+  fluff(oval(catHead, face, 0, 0, 0, .44, .385, .39), 4800, .155, new THREE.Vector3(0, -.55, -.42), true);
   const ears: THREE.Group[] = [];
   const open: THREE.Mesh[] = [], closed: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
@@ -129,7 +168,9 @@ export function createCat() {
     new THREE.Vector3(), new THREE.Vector3(0, .08, -.41), new THREE.Vector3(.06, .42, -.86),
     new THREE.Vector3(.15, .84, -1), new THREE.Vector3(.26, .96, -.86),
   ]);
-  tail.add(new THREE.Mesh(new THREE.TubeGeometry(path, 32, .092, 10), coat("tail")));
+  const brush = new THREE.Mesh(new THREE.TubeGeometry(path, 32, .092, 10), coat("tail"));
+  fluff(brush, 3200, .059, new THREE.Vector3(0, .25, -.26));
+  tail.add(brush);
   oval(tail, solid(0xa84c1d), .26, .96, -.86, .094, .094, .094);
 
   const legs: { hip: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; paw: THREE.Mesh; front: boolean; side: number }[] = [];
@@ -139,6 +180,7 @@ export function createCat() {
       hip.position.set(side * .265, .76, front ? .48 : -.71);
       bodyRoot.add(hip);
       const upper = oval(hip, limb, 0, 0, 0, front ? .14 : .21, .32, front ? .155 : .255);
+      fluff(upper, 700, .17, new THREE.Vector3(0, -.58, 0));
       const lower = oval(hip, limb, 0, 0, 0, .092, .24, .1);
       const paw = oval(hip, cream, 0, -.67, 0, .123, .09, .17);
       paw.name = `paw-${side}-${front ? "front" : "hind"}`;
@@ -146,23 +188,35 @@ export function createCat() {
     }
   }
 
-  let cycle = 0, seconds = 0, moving = 0;
-  function animate(dt: number, distance: number, held: boolean, airborne: boolean, sleeping: boolean, drinking: boolean) {
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -.19, .46);
+  catHead.add(mouth);
+  let cycle = 0, seconds = 0, moving = 0, celebration = 0;
+  function animate(dt: number, distance: number, held: boolean, airborne: boolean, sleeping: boolean, drinking: boolean,
+    { carrying = false, turn = 0, look = 0 } = {}) {
     seconds += dt;
     const ease = 1 - Math.exp(-16 * dt);
+    celebration = carrying && !held ? celebration + dt : 0;
+    const happy = celebration > 0;
+    const sway = Math.sin(celebration * 6);
     const twist = held ? Math.sin(seconds * 15) * (.75 + .25 * Math.sin(seconds * 6)) : 0;
-    grip.rotation.x += ((held ? .26 * Math.sin(seconds * 19) : 0) - grip.rotation.x) * ease;
-    grip.rotation.y += (.42 * twist - grip.rotation.y) * ease;
-    grip.rotation.z += (.55 * twist - grip.rotation.z) * ease;
+    grip.position.y += (.8 + (held ? .1 * Math.sin(seconds * 17) : 0) - grip.position.y) * ease;
+    grip.rotation.x += ((held ? .45 * Math.sin(seconds * 19) : 0) - grip.rotation.x) * ease;
+    grip.rotation.y += (.65 * twist - grip.rotation.y) * ease;
+    grip.rotation.z += ((held ? .8 * twist : -.12 * turn) - grip.rotation.z) * ease;
     moving += ((distance > 0 ? 1 : 0) - moving) * ease;
     cycle = (cycle + distance / 1.45) % 1;
     const bounce = moving * .026 * Math.cos(cycle * Math.PI * 4);
     torso.position.y += (bounce - (sleeping ? .32 : 0) - torso.position.y) * ease;
     torso.scale.y = 1 + .012 * Math.sin(seconds * 3);
-    const headHeight = sleeping ? .42 : drinking ? .51 + .025 * Math.sin(seconds * 13) : 1.02 + bounce * .55;
+    const yaw = held ? -.65 * twist : happy ? sway * .53 : turn + look * .32;
+    catHead.rotation.y += (yaw - catHead.rotation.y) * ease;
+    catHead.rotation.z += ((happy ? .16 * sway : .08 * look) - catHead.rotation.z) * ease;
+    catHead.position.x += ((happy ? .12 * sway : .16 * yaw) - catHead.position.x) * ease;
+    const headHeight = happy ? 1.24 + .04 * sway * sway : sleeping ? .42 : drinking ? .51 + .025 * Math.sin(seconds * 13) : 1.02 + bounce * .55;
     catHead.position.y += (headHeight - catHead.position.y) * ease;
-    catHead.rotation.x += ((drinking ? .83 : sleeping ? .32 : 0) - catHead.rotation.x) * ease;
-    tail.rotation.y = held ? -twist : sleeping ? 1.6 : Math.sin(seconds * 2) * (.32 + .16 * moving);
+    catHead.rotation.x += ((happy ? -.38 : drinking ? .83 : sleeping ? .32 : 0) - catHead.rotation.x) * ease;
+    tail.rotation.y = held ? -1.45 * twist : sleeping ? 1.6 : Math.sin(seconds * 2) * (.32 + .16 * moving) - turn;
     tail.rotation.x = sleeping ? -.83 : -.53 * moving + .08 * Math.sin(seconds * 3);
     const blink = sleeping || seconds % 4.7 > 4.58;
     for (const eye of open) eye.visible = !blink;
@@ -191,5 +245,5 @@ export function createCat() {
     }
   }
   animate(0, 0, false, false, false, false);
-  return { cat, catHead, animate };
+  return { cat, catHead, mouth, animate };
 }

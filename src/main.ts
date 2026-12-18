@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
+import { childBodyPose, childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
 import { createRatTail, dragRatTail, RAT_TAIL_SEGMENTS } from "./rat-tail";
 import { ratLegPose, RAT_STRIDE_LENGTH, RAT_UPPER_LEG, RAT_LOWER_LEG } from "./rat-gait";
 import { Client } from "@colyseus/sdk";
@@ -20,6 +20,7 @@ import { updateScoreIndicator, animateScoreIndicator, disposeScoreIndicator } fr
 import { updateHiddenIndicator, animateHiddenIndicator, disposeHiddenIndicator } from "./hidden-indicator";
 import { updateCarryHearts, animateCarryHearts, disposeCarryHearts } from "./carry-hearts";
 import { createSleepLetters } from "./cat-sleep";
+import { knit, hairStrands, fur } from "./character-textures";
 import { catTurn, createCat } from "./cat-model";
 import { heldCatPose } from "./cat-held";
 import { createDrinkSign, isCatDrinking } from "./cat-drink";
@@ -183,7 +184,7 @@ function displayLevel(design: LevelDesign) {
 const pink = new THREE.MeshStandardMaterial({ color: 0xe99c9e });
 const dark = new THREE.MeshStandardMaterial({ color: 0x302b31 });
 const cream = new THREE.MeshStandardMaterial({ color: 0xffe4bf });
-const sphere = new THREE.SphereGeometry(1, 16, 12);
+const sphere = new THREE.SphereGeometry(1, 32, 24);
 function oval(group: THREE.Group, material: THREE.Material, position: [number, number, number], scale: [number, number, number]) {
   const mesh = new THREE.Mesh(sphere, material);
   mesh.position.set(...position);
@@ -192,8 +193,10 @@ function oval(group: THREE.Group, material: THREE.Material, position: [number, n
   return mesh;
 }
 const eyeHighlight = new THREE.MeshStandardMaterial({ color: 0xffffff });
-const { cat, catHead, animate: animateCat } = createCat();
-let catHeading = 0;
+const { cat, catHead, mouth, animate: animateCat } = createCat();
+let catHeading = 0, turnVelocity = 0;
+const mouthRotation = new THREE.Quaternion();
+const mouthAngles = new THREE.Euler(0, 0, 0, "YXZ");
 let mouthPassenger: THREE.Group | undefined;
 let headLookTime = 0;
 let nextHeadLook = 3;
@@ -213,9 +216,9 @@ scene.add(cat);
 function createChild(isGirl: boolean) {
   const kid = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0xe8b493 });
-  const shirt = new THREE.MeshStandardMaterial({ color: isGirl ? 0x9b73bb : 0x5893cc });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x4c5d80 });
-  const hair = new THREE.MeshStandardMaterial({ color: isGirl ? 0xe8c568 : 0x644531 });
+  const shirt = new THREE.MeshStandardMaterial({ map: knit, color: isGirl ? 0xb484d6 : 0x60a9eb });
+  const trousers = new THREE.MeshStandardMaterial({ map: knit, color: 0x4c5d80 });
+  const hair = new THREE.MeshStandardMaterial({ map: hairStrands, color: isGirl ? 0xffda77 : 0x795039 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0xb74f3e });
   const sole = new THREE.MeshStandardMaterial({ color: 0xf3e9d5 });
   const shirtTrim = new THREE.MeshStandardMaterial({ color: isGirl ? 0x684d87 : 0x386798 });
@@ -241,17 +244,21 @@ function createChild(isGirl: boolean) {
   oval(kid, skin, [0, 2.12, 0], [.19, .24, .19]);
   oval(kid, shirtTrim, [0, 2.08, .02], [.25, .07, .23]);
   oval(kid, skin, [0, 2.55, 0], [.48, .53, .43]);
-  oval(kid, hair, [0, 2.84, -.15], [.49, .33, .36]);
-  for (const [x, y, z] of [[-.28, 2.96, .2], [-.04, 3.03, .22], [.2, 3, .18]]) {
-    const fringe = oval(kid, hair, [x, y, z], [.23, .2, .22]);
-    fringe.rotation.z = -.3;
+  oval(kid, hair, [0, 2.76, -.13], [.52, .44, .435]);
+  const blush = new THREE.MeshStandardMaterial({ color: 0xe68e7c });
+  const iris = new THREE.MeshStandardMaterial({ color: isGirl ? 0x407b83 : 0x895431 });
+  for (let i = -3; i <= 3; i++) {
+    const x = i * .124;
+    const lock = oval(kid, hair, [x, 2.98 - x * x, .265 - x * x], [.155, .19 + .035 * Math.sin(i), .17]);
+    lock.rotation.z = (isGirl ? .55 : -.55) - x;
   }
-  oval(kid, skin, [0, 2.49, .43], [.09, .11, .11]);
+  oval(kid, skin, [0, 2.49, .43], [.075, .068, .074]);
   const smile = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     new THREE.Vector3(-.13, 2.32, .36), new THREE.Vector3(0, 2.29, .4), new THREE.Vector3(.13, 2.32, .36),
   ]), 12, .015, 4, false), dark);
   kid.add(smile);
   oval(kid, sole, [isGirl ? -.17 : -.22, 1.68, isGirl ? .26 : .33], [.1, .13, .025]);
+  const elbows: THREE.Group[] = [];
   const kidLegs: THREE.Group[] = [], kidKnees: THREE.Group[] = [], kidFeet: THREE.Group[] = [], kidArms: THREE.Group[] = [];
   for (const x of [-1, 1]) {
     const leg = new THREE.Group();
@@ -277,17 +284,30 @@ function createChild(isGirl: boolean) {
     const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.115, .12, 6, 12), shirt);
     sleeve.position.set(x * .04, -.14, 0);
     arm.add(sleeve);
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(.085, .29, 4, 8), skin);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(.085, .29, 8, 20), skin);
     forearm.position.set(x * .06, -.45, 0);
     arm.add(forearm);
     oval(arm, skin, [x * .06, -.7, .015], [.12, .14, .1]);
     oval(arm, skin, [x * -.025, -.66, .07], [.05, .08, .06]);
+    const elbow = new THREE.Group();
+    elbow.position.set(x * .06, -.3, 0);
+    for (const part of [...arm.children]) {
+      if (part === sleeve) continue;
+      part.position.sub(elbow.position);
+      elbow.add(part);
+    }
+    arm.add(elbow);
+    elbows.push(elbow);
     kid.add(arm);
     kidArms.push(arm);
     oval(kid, skin, [x * .46, 2.53, 0], [.13, .18, .12]);
     oval(kid, pink, [x * .52, 2.53, .07], [.05, .1, .035]);
     oval(kid, sole, [x * .17, 2.6, .39], [.1, .12, .045]);
-    oval(kid, dark, [x * .17, 2.59, .43], [.055, .075, .025]);
+    oval(kid, iris, [x * .17, 2.59, .425], [.069, .085, .025]);
+    oval(kid, dark, [x * .17, 2.59, .444], [.041, .058, .016]);
+    oval(kid, blush, [x * .273, 2.46, .343], [.076, .037, .018]).rotation.y = x * .55;
+    const sideburn = oval(kid, hair, [x * .43, 2.76, .035], [.084, .21, .16]);
+    sideburn.rotation.z = x * .16;
     oval(kid, eyeHighlight, [x * .17 - .018, 2.62, .45], [.02, .025, .012]);
     const brow = oval(kid, hair, [x * .17, 2.77, .36], [.11, .025, .035]);
     brow.rotation.z = x * -.12;
@@ -299,9 +319,20 @@ function createChild(isGirl: boolean) {
       lock.rotation.z = side * -.08;
     }
   }
+  const torso = new THREE.Group(), neck = new THREE.Group();
+  torso.position.y = 1.02;
+  neck.position.y = 2.13;
+  // Keep the legs on their existing ground-relative gait while the spine moves.
+  for (const part of [...kid.children]) {
+    if (part instanceof THREE.Group && kidLegs.includes(part)) continue;
+    if (part.position.y > 2.15) neck.attach(part);
+    else torso.attach(part);
+  }
+  torso.attach(neck);
+  kid.add(torso);
   kid.visible = false;
   scene.add(kid);
-  return { mesh: kid, legs: kidLegs, knees: kidKnees, feet: kidFeet, arms: kidArms, playing: false, carrying: false, heading: 0, stride: 0, walkWeight: 0 };
+  return { mesh: kid, torso, neck, elbows, legs: kidLegs, knees: kidKnees, feet: kidFeet, arms: kidArms, playing: false, carrying: false, heading: 0, stride: 0, walkWeight: 0 };
 }
 const boy = createChild(false);
 const girl = createChild(true);
@@ -316,6 +347,8 @@ let catRelaxation: CatRelaxation | undefined;
 let catAirborne = false;
 const meshes = new Map<string, THREE.Group>();
 const ratMaterials = new WeakMap<THREE.Group, THREE.MeshStandardMaterial>();
+const ratHolders = new WeakMap<THREE.Group, typeof boy>();
+const ratHeads = new WeakMap<THREE.Group, THREE.Group>();
 const ratEyes = new WeakMap<THREE.Group, THREE.Mesh[]>();
 const ratCoats = new WeakMap<THREE.Group, ReturnType<typeof createRatCoat>>();
 const ratGaits = new WeakMap<THREE.Group, { legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[]; phase: number; weight: number; grounded: boolean; climbing?: boolean; previous?: { x: number; y: number; z: number } }>();
@@ -325,21 +358,32 @@ const tailRoot = new THREE.Vector3(), tailStart = new THREE.Vector3(), tailEnd =
 function createRat(color: string, colors: RatCoatColors, id: string) {
   const group = new THREE.Group();
   group.rotation.order = "YXZ";
-  const material = new THREE.MeshStandardMaterial({ color });
+  const material = new THREE.MeshStandardMaterial({ color, map: fur, roughness: 1 });
   ratMaterials.set(group, material);
-  oval(group, material, [0, .35, -.15], [.46, .34, .68]);
-  oval(group, material, [0, .4, .34], [.33, .28, .33]);
-  oval(group, material, [0, .36, .6], [.18, .15, .23]);
-  oval(group, pink, [0, .35, .83], [.065, .05, .055]);
+  oval(group, material, [0, .365, -.16], [.425, .35, .67]);
+  // Taper a continuous cheek-to-nose profile rather than stacking a snout on the face.
+  const head: THREE.Mesh = oval(group, material, [0, .405, .393], [.32, .285, .448]);
+  head.geometry = new THREE.BufferGeometry().copy(new THREE.SphereGeometry(1, 48, 32));
+  const points = head.geometry.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const z = points.getZ(i);
+    points.setX(i, points.getX(i) * (1 - .48 * z));
+    points.setY(i, points.getY(i) * (1 - .37 * z) - .18 * z);
+  }
+  head.geometry.computeVertexNormals();
+  oval(group, pink, [0, .35, .83], [.068, .052, .055]);
+  oval(group, eyeHighlight, [-.018, .373, .874], [.016, .009, .009]);
   const eyes: THREE.Mesh[] = [];
   ratEyes.set(group, eyes);
   const legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group }[] = [];
   ratGaits.set(group, { legs, phase: 0, weight: 0, grounded: true });
   for (const x of [-1, 1]) {
-    oval(group, material, [x * .27, .63, .25], [.16, .18, .1]);
-    oval(group, pink, [x * .27, .64, .33], [.1, .12, .035]);
-    eyes.push(oval(group, color === "#000000" ? cream : dark, [x * .17, .48, .605], [.055, .065, .045]));
-    oval(group, eyeHighlight, [x * .17 - .012, .52, .638], [.015, .019, .01]);
+    oval(group, material, [x * .265, .64, .25], [.158, .176, .075]).rotation.z = -x * .38;
+    oval(group, pink, [x * .265, .65, .303], [.122, .14, .032]).rotation.z = -x * .38;
+    oval(group, cream, [x * .237, .604, .329], [.072, .047, .018]);
+    eyes.push(oval(group, color === "#000000" ? cream : dark, [x * .19, .492, .584], [.069, .077, .059]));
+    oval(group, dark, [x * .194, .493, .608], [.057, .066, .047]);
+    oval(group, eyeHighlight, [x * .194 - .013, .522, .647], [.018, .021, .012]);
     for (const z of [-.5, .35]) {
       const leg = new THREE.Group();
       leg.position.set(x * (z < 0 ? .35 : .27), .25, z);
@@ -377,6 +421,13 @@ function createRat(color: string, colors: RatCoatColors, id: string) {
   }
   ratTails.set(group, { segments, points: createRatTail({ x: 0, z: -.75 }, 0), height: 0 });
   ratCoats.set(group, createRatCoat(group, material, colors, id));
+  const neck = new THREE.Group();
+  neck.position.set(0, .37, .19);
+  for (const part of [...group.children]) {
+    if (part instanceof THREE.Mesh && part.position.z >= .2) neck.attach(part);
+  }
+  group.add(neck);
+  ratHeads.set(group, neck);
   return group;
 }
 window.addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -415,13 +466,24 @@ renderer.setAnimationLoop((time) => {
     child.mesh.rotation.y += turn * ease;
     if (!gamePaused) {
       child.mesh.position.y = -.15 * child.walkWeight;
+      const body = childBodyPose(child.stride, child.walkWeight, child.carrying);
+      child.torso.position.set(body.sway, 1.02 + body.rise, 0);
+      child.torso.rotation.set(body.pitch, body.shoulders, body.lean);
+      child.neck.rotation.set(-body.pitch + (child.carrying ? .37 : 0) + .045 * Math.sin(child.stride * 2) * child.walkWeight,
+        -.72 * body.shoulders, -body.lean * .75);
+      child.neck.position.y = 1.11 - body.rise * .4;
       for (let index = 0; index < 2; index++) {
         const swing = Math.sin(child.stride) * .35 * child.walkWeight * (index ? 1 : -1);
         const pose = childLegPose(child.stride + index * Math.PI, child.walkWeight);
         child.legs[index].rotation.x = pose.hip;
         child.knees[index].rotation.x = pose.knee;
         child.feet[index].rotation.x = pose.ankle;
-        const armPose = child.playing || child.carrying ? -1 : -swing * .65;
+        const armPose = child.carrying ? -.8 : child.playing ? -1 : -swing;
+        const elbow = child.elbows[index];
+        const bend = child.carrying ? -1.02 : child.playing ? 0 : -.24 + .28 * armPose;
+        elbow.rotation.x += (bend - elbow.rotation.x) * ease;
+        const tuck = child.carrying ? (index ? -.42 : .42) : 0;
+        child.arms[index].rotation.z += (tuck - child.arms[index].rotation.z) * ease;
         child.arms[index].rotation.x += (armPose - child.arms[index].rotation.x) * ease;
       }
     }
@@ -433,11 +495,8 @@ renderer.setAnimationLoop((time) => {
   animateDrinkSign(drinking, time / 1000);
   updateCarryHearts(cat, drinking);
   animateCarryHearts(cat, time / 1000);
-  if (!gamePaused) {
-    const distance = catTarget && !catHeldByChild && !catAirborne && !resting
-      ? Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) * smoothing : 0;
-    animateCat(dt, distance > .1 * dt ? distance : 0, catHeldByChild, catAirborne, sleeping, drinking);
-  }
+  const catDistance = catTarget && !catHeldByChild && !catAirborne && !resting
+    ? Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) * smoothing : 0;
   if (catTarget) {
     cat.position.x += (catTarget.x - cat.position.x) * smoothing;
     cat.position.z += (catTarget.z - cat.position.z) * smoothing;
@@ -445,7 +504,8 @@ renderer.setAnimationLoop((time) => {
     cat.position.y = catHeight;
   }
   if (!gamePaused) {
-    const turn = catTurn(cat.rotation.y, catHeading, dt);
+    const turn = catTurn(cat.rotation.y, catHeading, dt, turnVelocity);
+    turnVelocity = turn.velocity;
     cat.rotation.y = turn.heading;
     headLookTime += dt;
     if (headLookTime >= nextHeadLook + 2) {
@@ -455,8 +515,8 @@ renderer.setAnimationLoop((time) => {
     }
     const glance = Math.max(0, Math.min(1, (headLookTime - nextHeadLook) / 2));
     const look = !resting && !catAirborne && !catHeldByChild && Math.abs(turn.lead) < .05 ? Math.sin(glance * Math.PI) : 0;
-    catHead.rotation.y += (turn.lead + look * headLookDirection * .32 - catHead.rotation.y) * smoothing;
-    catHead.rotation.z += (look * headLookDirection * .08 - catHead.rotation.z) * smoothing;
+    animateCat(dt, catDistance > .1 * dt ? catDistance : 0, catHeldByChild, catAirborne, sleeping, drinking,
+      { carrying: !!mouthPassenger, turn: turn.lead, look: look * headLookDirection });
   }
   if (catHeldByChild && !gamePaused) {
     const pose = heldCatPose(time / 1000, 0);
@@ -466,12 +526,26 @@ renderer.setAnimationLoop((time) => {
   }
   animateSleepLetters(sleeping, time / 1000);
   for (const [id, mesh] of meshes) {
+    const holder = ratHolders.get(mesh);
+    const neck = ratHeads.get(mesh)!;
+    if (holder) {
+      if (!gamePaused) {
+        const breath = Math.sin(time * .005);
+        holder.elbows[0].localToWorld(mesh.position.set(0, -.4, .015));
+        holder.elbows[1].localToWorld(tailStart.set(0, -.4, .015));
+        mesh.position.lerp(tailStart, .5);
+        mesh.position.y -= .09 - .015 * breath;
+        mesh.rotation.y = holder.mesh.rotation.y + holder.torso.rotation.y + Math.PI / 2;
+        neck.rotation.set(-.12 + .075 * breath, .2 * Math.sin(time * .002), .09 * Math.sin(time * .003));
+      }
+      continue;
+    }
+    neck.rotation.set(0, 0, 0);
     if (mesh === mouthPassenger) {
-      mesh.position.copy(cat.position);
-      mesh.position.x += Math.sin(cat.rotation.y) * 1.25;
-      mesh.position.y += .55;
-      mesh.position.z += Math.cos(cat.rotation.y) * 1.25;
-      mesh.rotation.y = cat.rotation.y + Math.PI / 2;
+      mouth.getWorldPosition(mesh.position);
+      mesh.position.y -= .34;
+      mouth.getWorldQuaternion(mouthRotation);
+      mesh.rotation.y = mouthAngles.setFromQuaternion(mouthRotation).y + Math.PI / 2;
       continue;
     }
     const target = positionTargets.get(mesh);
@@ -498,12 +572,14 @@ renderer.setAnimationLoop((time) => {
       if (moving) gait.phase = (gait.phase + distance * 2 * Math.PI / RAT_STRIDE_LENGTH) % (2 * Math.PI);
       for (const [index, leg] of gait.legs.entries()) {
         const pose = ratLegPose(gait.phase, index, gait.weight);
-        leg.hip.rotation.x = pose.hip;
-        leg.knee.rotation.x = pose.knee;
-        leg.foot.rotation.x = pose.ankle;
+        const nestled = ratHolders.has(mesh);
+        leg.hip.rotation.x = nestled ? -.9 : pose.hip;
+        leg.knee.rotation.x = nestled ? 1.55 : pose.knee;
+        leg.foot.rotation.x = nestled ? -.65 : pose.ankle;
       }
     }
     const tail = ratTails.get(mesh)!;
+    if (gamePaused && ratHolders.has(mesh)) continue;
     mesh.updateWorldMatrix(true, false);
     tailRoot.set(0, .2, -.75).applyMatrix4(mesh.matrixWorld);
     const previousRoot = tail.points[0];
@@ -518,8 +594,15 @@ renderer.setAnimationLoop((time) => {
       const height = (step: number) => mesh.position.y + .045 + .155 * Math.exp(-step);
       tailStart.set(start.x, height(index), start.z);
       tailEnd.set(end.x, height(index + 1), end.z);
-      mesh.worldToLocal(tailStart);
-      mesh.worldToLocal(tailEnd);
+      if (ratHolders.has(mesh)) {
+        const drape = (point: THREE.Vector3, t: number) => point.set(
+          .14 * t * Math.sin(time * .003 - t * 3), .2 - .88 * t * t, -.75 - .34 * Math.sin(t * 2.7));
+        drape(tailStart, index / RAT_TAIL_SEGMENTS);
+        drape(tailEnd, (index + 1) / RAT_TAIL_SEGMENTS);
+      } else {
+        mesh.worldToLocal(tailStart);
+        mesh.worldToLocal(tailEnd);
+      }
       segment.position.copy(tailStart).add(tailEnd).multiplyScalar(.5);
       tailEnd.sub(tailStart);
       segment.scale.y = tailEnd.length();
@@ -874,6 +957,7 @@ async function connect() {
         updateEscapeLabel(mesh, rat.state === "caged" ? rat.escapeProgress : undefined);
         updateScoreIndicator(mesh, rat.scoreEffect);
         updateHiddenIndicator(mesh, !!rat.hidden);
+        ratHolders.delete(mesh);
         updateCarryHearts(mesh, rat.state === "carried" && (rat.carrier === "kid" || rat.carrier === "girl"));
         if (rat.state === "caged") {
           const index = cagedIds.indexOf(rat.id);
@@ -881,10 +965,7 @@ async function connect() {
         } else if (rat.state === "carried") {
           cagedMovement.delete(rat.id);
           if (rat.carrier === "kid" || rat.carrier === "girl") {
-            const holder = rat.carrier === "girl" ? girl.mesh : kid;
-            const state = rat.carrier === "girl" ? girlState : kidState;
-            setPositionTarget(mesh, state.x + Math.sin(holder.rotation.y) * .65, 1.7, state.z + Math.cos(holder.rotation.y) * .65);
-            mesh.rotation.y = holder.rotation.y + Math.PI / 2;
+            ratHolders.set(mesh, rat.carrier === "girl" ? girl : boy);
           } else {
             mouthPassenger = mesh;
           }

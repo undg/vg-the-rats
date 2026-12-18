@@ -2,6 +2,18 @@ const THIGH = .42;
 const SHIN = .43;
 export const CHILD_STRIDE_LENGTH = 1.68;
 
+export function childBodyPose(phase: number, weight: number, carrying: boolean) {
+  const shift = Math.sin(phase) * weight;
+  const twist = Math.cos(phase) * weight;
+  return {
+    sway: -.085 * shift,
+    rise: .065 * shift * shift,
+    shoulders: -.19 * twist * (carrying ? .35 : 1),
+    lean: -.065 * shift,
+    pitch: .105 * weight + (carrying ? .06 : 0),
+  };
+}
+
 export function childLegPose(phase: number, weight: number) {
   const cycle = ((phase / (2 * Math.PI)) % 1 + 1) % 1;
   const stance = cycle < .5;

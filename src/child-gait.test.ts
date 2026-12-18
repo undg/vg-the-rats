@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
+import { childBodyPose, childLegPose, CHILD_STRIDE_LENGTH } from "./child-gait";
+
+test("the torso shifts over each supporting foot and steadies when cradling a rat", () => {
+  const left = childBodyPose(Math.PI / 2, 1, false);
+  const right = childBodyPose(3 * Math.PI / 2, 1, false);
+  assert.ok(left.sway < 0 && right.sway > 0);
+  assert.ok(left.rise > childBodyPose(0, 1, false).rise);
+  assert.ok(Math.abs(childBodyPose(0, 1, true).shoulders) < Math.abs(childBodyPose(0, 1, false).shoulders));
+});
 
 function footPosition(phase: number, weight = 1) {
   const pose = childLegPose(phase, weight);

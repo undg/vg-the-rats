@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { Box3 } from "three";
-import { createDishwasher, createWashingMachine } from "./kitchen";
+import { Box3, Raycaster, Vector3 } from "three";
+import { createDishwasher, createSink, createWashingMachine } from "./kitchen";
 import { createChair } from "./rat-furniture";
 
 test("appliance controls sit in front of the panel and body", () => {
@@ -10,6 +10,16 @@ test("appliance controls sit in front of the panel and body", () => {
     assert.ok(body.max.z < panel.max.z);
     assert.ok(panel.max.z < button.max.z);
   }
+});
+
+test("the sink basin is recessed below the surrounding countertop", () => {
+  const sink = createSink();
+  sink.updateMatrixWorld();
+  function heightAt(x: number) {
+    const ray = new Raycaster(new Vector3(x, 3, 0), new Vector3(0, -1, 0));
+    return ray.intersectObject(sink)[0].point.y;
+  }
+  assert.ok(heightAt(1) - heightAt(0) > .15);
 });
 
 test("chair feet and back trim do not overlap their wooden supports", () => {

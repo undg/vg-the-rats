@@ -1,10 +1,13 @@
 import * as THREE from "three";
 
-const wood = new THREE.MeshStandardMaterial({ color: 0x9d704a });
-const woodTop = new THREE.MeshStandardMaterial({ color: 0xc39564 });
-const woodDark = new THREE.MeshStandardMaterial({ color: 0x68402c });
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { fabric, woodFinish } from "./surface-textures";
+
+const wood = woodFinish(0xb57e51);
+const woodTop = woodFinish(0xe3b27c);
+const woodDark = woodFinish(0x885636);
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45f, metalness: .55, roughness: .4 });
-const upholstery = new THREE.MeshStandardMaterial({ color: 0x854a4c });
+const upholstery = fabric(0x99504b);
 const cardboard = new THREE.MeshStandardMaterial({ color: 0xc79a60 });
 const tape = new THREE.MeshStandardMaterial({ color: 0xe2c58d });
 const cardboardEdge = new THREE.MeshStandardMaterial({ color: 0xa97a48 });
@@ -14,16 +17,39 @@ const tunnelMaterial = new THREE.MeshStandardMaterial({ color: 0xeee6d5 });
 const tunnelRib = new THREE.MeshStandardMaterial({ color: 0xcac0ad });
 
 function box(group: THREE.Group, size: [number, number, number], position: [number, number, number], material: THREE.Material) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  const radius = material === upholstery ? .085 : .035;
+  const geometry = Math.min(...size) < .06 ? new THREE.BoxGeometry(...size) : new RoundedBoxGeometry(...size, 2, radius);
+  if (size[1] > size[0] && (material === wood || material === woodDark)) {
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+  }
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(...position);
   group.add(mesh);
+  return mesh;
+}
+
+function taperedLeg(group: THREE.Group, width: number, height: number, x: number, y: number, z: number) {
+  const leg = box(group, [width, height, width], [x, y, z], wood);
+  const vertices = leg.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const scale = .85 + .3 * vertices.getY(i) / height;
+    vertices.setX(i, vertices.getX(i) * scale);
+    vertices.setZ(i, vertices.getZ(i) * scale);
+  }
+  leg.geometry.computeVertexNormals();
 }
 
 export function createTable() {
   const group = new THREE.Group();
-  box(group, [3, .2, 2], [0, 1.8, 0], woodTop);
+  box(group, [2.96, .09, 1.96], [0, 1.745, 0], woodDark);
+  for (let i = 0; i < 4; i++) {
+    const plank = box(group, [3, .12, .497], [0, 1.84, -.75 + .5 * i], woodTop);
+    const uv = plank.geometry.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) + i * .31, uv.getY(k) * .32 + i * .21);
+  }
   for (const x of [-1.35, 1.35]) for (const z of [-.85, .85]) {
-    box(group, [.3, 1.7, .3], [x, .85, z], wood);
+    taperedLeg(group, .3, 1.7, x, .85, z);
     box(group, [.3, .13, .3], [x, .12, z], woodDark);
     box(group, [.3, .06, .3], [x, 1.52, z], brass);
   }
@@ -38,10 +64,10 @@ export function createChair() {
   for (const x of [-.625, .625]) for (const z of [-.625, .625]) {
     box(group, [.25, .04, .25], [x, .02, z], wood);
     box(group, [.25, .12, .25], [x, .1, z], woodDark);
-    box(group, [.25, .99, .25], [x, .655, z], wood);
+    taperedLeg(group, .25, .99, x, .655, z);
   }
   box(group, [1.5, .2, 1.5], [0, 1.25, 0], woodDark);
-  box(group, [1.2, .12, 1.16], [0, 1.4, .08], upholstery);
+  box(group, [1.33, .19, 1.23], [0, 1.435, .08], upholstery);
   box(group, [1.5, .77, .2], [0, 1.735, -.65], wood);
   box(group, [1.1, .55, .04], [0, 1.78, -.53], upholstery);
   for (const x of [-.42, 0, .42]) {
