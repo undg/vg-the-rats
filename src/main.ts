@@ -20,6 +20,7 @@ import { updateScoreIndicator, animateScoreIndicator, disposeScoreIndicator } fr
 import { updateHiddenIndicator, animateHiddenIndicator, disposeHiddenIndicator } from "./hidden-indicator";
 import { updateCarryHearts, animateCarryHearts, disposeCarryHearts } from "./carry-hearts";
 import { createSleepLetters } from "./cat-sleep";
+import { catTurn, createCat } from "./cat-model";
 import { heldCatPose } from "./cat-held";
 import { createDrinkSign, isCatDrinking } from "./cat-drink";
 import { createLeaderboard } from "./leaderboard";
@@ -173,7 +174,7 @@ function displayLevel(design: LevelDesign) {
   const cage = design.objects.find((object) => object.type === "cage")!;
   const catMarker = design.objects.find((object) => object.type === "cat")!;
   cagePosition = { x: cage.x, z: cage.z };
-  cat.rotation.y = catMarker.rotation * Math.PI / 180;
+  catHeading = cat.rotation.y = catMarker.rotation * Math.PI / 180;
   scene.remove(levelObjects);
   levelObjects.traverse((object) => { if (object instanceof THREE.Mesh) object.geometry.dispose(); });
   levelObjects = createLevelObjects(design);
@@ -190,67 +191,13 @@ function oval(group: THREE.Group, material: THREE.Material, position: [number, n
   group.add(mesh);
   return mesh;
 }
-const cat = new THREE.Group();
-const catMaterial = new THREE.MeshStandardMaterial({ color: 0xe49a4b });
-oval(cat, catMaterial, [0, .65, -.15], [.75, .6, .95]);
-const catHead = new THREE.Group();
-cat.add(catHead);
-oval(catHead, catMaterial, [0, .9, .65], [.65, .57, .55]);
-const tabby = new THREE.MeshStandardMaterial({ color: 0xa65b2c });
-const eyeGreen = new THREE.MeshStandardMaterial({ color: 0x91b953 });
 const eyeHighlight = new THREE.MeshStandardMaterial({ color: 0xffffff });
-oval(cat, cream, [0, .65, .65], [.43, .4, .38]);
-for (const side of [-1, 1]) {
-  oval(catHead, cream, [side * .19, .76, 1.12], [.25, .22, .19]);
-}
-const nose = new THREE.Mesh(new THREE.ConeGeometry(.11, .13, 3), pink);
-nose.position.set(0, .86, 1.32);
-nose.rotation.z = Math.PI;
-catHead.add(nose);
-const catLegs: THREE.Group[] = [];
-const catOpenEyes: THREE.Mesh[] = [];
-const catClosedEyes: THREE.Mesh[] = [];
-for (const x of [-1, 1]) {
-  const ear = new THREE.Mesh(new THREE.ConeGeometry(.27, .55, 4), catMaterial);
-  ear.position.set(x * .43, 1.48, .55); ear.rotation.y = Math.PI / 4; catHead.add(ear);
-  oval(catHead, pink, [x * .43, 1.42, .72], [.12, .17, .05]);
-  catOpenEyes.push(oval(catHead, eyeGreen, [x * .29, 1.06, 1.09], [.15, .17, .085]));
-  catOpenEyes.push(oval(catHead, dark, [x * .29, 1.06, 1.16], [.035, .13, .025]));
-  catOpenEyes.push(oval(catHead, eyeHighlight, [x * .29 - .035, 1.12, 1.18], [.035, .035, .018]));
-  const closedEye = oval(catHead, dark, [x * .29, 1.06, 1.16], [.14, .025, .025]);
-  closedEye.visible = false;
-  catClosedEyes.push(closedEye);
-  for (const z of [-.65, .5]) {
-    const leg = new THREE.Group();
-    leg.position.set(x * .5, .65, z);
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(.15, .28, 4, 8), catMaterial);
-    shin.position.y = -.23;
-    leg.add(shin);
-    oval(leg, cream, [0, -.54, .07], [.17, .11, .22]);
-    for (const toe of [-1, 1]) oval(leg, tabby, [toe * .05, -.55, .27], [.012, .04, .015]);
-    cat.add(leg);
-    catLegs.push(leg);
-  }
-  for (const y of [.72, .83, .94]) {
-    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(.009, .009, .48, 4), cream);
-    whisker.position.set(x * .58, y, 1.17);
-    whisker.rotation.z = x * (Math.PI / 2 + (y - .83) * 2);
-    catHead.add(whisker);
-  }
-}
-catHead.position.set(0, .9, .65);
-for (const part of catHead.children) part.position.sub(catHead.position);
+const { cat, catHead, animate: animateCat } = createCat();
+let catHeading = 0;
+let mouthPassenger: THREE.Group | undefined;
 let headLookTime = 0;
 let nextHeadLook = 3;
 let headLookDirection = 1;
-const catTail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, .65, -.95), new THREE.Vector3(.2, .75, -1.4), new THREE.Vector3(.55, 1.1, -1.6), new THREE.Vector3(.5, 1.4, -1.45),
-]), 16, .13, 8, false), catMaterial);
-const tailPivot = new THREE.Group();
-tailPivot.position.set(0, .65, -.95);
-catTail.position.set(0, -.65, .95);
-tailPivot.add(catTail);
-cat.add(tailPivot);
 const animateSleepLetters = createSleepLetters(catHead);
 const animateDrinkSign = createDrinkSign(cat);
 const meowCanvas = document.createElement("canvas");
@@ -486,15 +433,10 @@ renderer.setAnimationLoop((time) => {
   animateDrinkSign(drinking, time / 1000);
   updateCarryHearts(cat, drinking);
   animateCarryHearts(cat, time / 1000);
-  const catWalking = catTarget && Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) > .03 && !gamePaused && !catAirborne && !resting;
-  for (const [index, leg] of catLegs.entries()) {
-    const stride = catHeldByChild && !gamePaused ? heldCatPose(time / 1000, index).leg
-      : catWalking ? Math.sin(time / 120 + (index === 0 || index === 3 ? 0 : Math.PI)) * .45 : 0;
-    leg.rotation.x += (stride - leg.rotation.x) * (catHeldByChild && !gamePaused ? 1 : smoothing);
-  }
   if (!gamePaused) {
-    tailPivot.rotation.y = Math.sin(time / 350) * (catWalking ? .65 : .4);
-    tailPivot.rotation.z = Math.sin(time / 500) * (catWalking ? .3 : .18);
+    const distance = catTarget && !catHeldByChild && !catAirborne && !resting
+      ? Math.hypot(catTarget.x - cat.position.x, catTarget.z - cat.position.z) * smoothing : 0;
+    animateCat(dt, distance > .1 * dt ? distance : 0, catHeldByChild, catAirborne, sleeping, drinking);
   }
   if (catTarget) {
     cat.position.x += (catTarget.x - cat.position.x) * smoothing;
@@ -503,6 +445,8 @@ renderer.setAnimationLoop((time) => {
     cat.position.y = catHeight;
   }
   if (!gamePaused) {
+    const turn = catTurn(cat.rotation.y, catHeading, dt);
+    cat.rotation.y = turn.heading;
     headLookTime += dt;
     if (headLookTime >= nextHeadLook + 2) {
       headLookTime = 0;
@@ -510,8 +454,8 @@ renderer.setAnimationLoop((time) => {
       headLookDirection = Math.random() < .5 ? -1 : 1;
     }
     const glance = Math.max(0, Math.min(1, (headLookTime - nextHeadLook) / 2));
-    const look = !resting && !catAirborne ? Math.sin(glance * Math.PI) : 0;
-    catHead.rotation.y += (look * headLookDirection * .45 - catHead.rotation.y) * smoothing;
+    const look = !resting && !catAirborne && !catHeldByChild && Math.abs(turn.lead) < .05 ? Math.sin(glance * Math.PI) : 0;
+    catHead.rotation.y += (turn.lead + look * headLookDirection * .32 - catHead.rotation.y) * smoothing;
     catHead.rotation.z += (look * headLookDirection * .08 - catHead.rotation.z) * smoothing;
   }
   if (catHeldByChild && !gamePaused) {
@@ -521,13 +465,15 @@ renderer.setAnimationLoop((time) => {
     meowSign.material.rotation = pose.meowTilt;
   }
   animateSleepLetters(sleeping, time / 1000);
-  for (const eye of catOpenEyes) eye.visible = !sleeping;
-  for (const eye of catClosedEyes) eye.visible = sleeping;
-  const height = sleeping ? .65 : 1;
-  cat.scale.y += (height - cat.scale.y) * smoothing;
-  const tilt = resting && catRelaxation?.activity === "drink" ? .15 + Math.sin(time / 180) * .05 : 0;
-  cat.rotation.x += (tilt - cat.rotation.x) * smoothing;
   for (const [id, mesh] of meshes) {
+    if (mesh === mouthPassenger) {
+      mesh.position.copy(cat.position);
+      mesh.position.x += Math.sin(cat.rotation.y) * 1.25;
+      mesh.position.y += .55;
+      mesh.position.z += Math.cos(cat.rotation.y) * 1.25;
+      mesh.rotation.y = cat.rotation.y + Math.PI / 2;
+      continue;
+    }
     const target = positionTargets.get(mesh);
     if (target && !cagedMovement.has(id)) mesh.position.lerp(target, smoothing);
   }
@@ -904,9 +850,10 @@ async function connect() {
       catAirborne = catState.jumpProgress !== undefined;
       const resting = catRelaxation?.phase === "rest";
       const catX = catState.x - cat.position.x, catZ = catState.z - cat.position.z;
-      if (catState.heldByKid) cat.rotation.y = catHolder.rotation.y + Math.PI / 2;
-      else if (resting && !catAirborne && catRelaxation?.activity !== "walk") cat.rotation.y = Math.PI;
-      else if (Math.hypot(catX, catZ) > .001) cat.rotation.y = Math.atan2(catX, catZ);
+      mouthPassenger = undefined;
+      if (catState.heldByKid) catHeading = catHolder.rotation.y + Math.PI / 2;
+      else if (resting && !catAirborne && catRelaxation?.activity !== "walk") catHeading = Math.PI;
+      else if (Math.hypot(catX, catZ) > .02) catHeading = Math.atan2(catX, catZ);
       const heldOffset = catState.heldByKid ? .65 : 0;
       setPositionTarget(cat, catState.x + Math.sin(catHolder.rotation.y) * heldOffset, catState.y, catState.z + Math.cos(catHolder.rotation.y) * heldOffset);
       const ids = new Set(rats.map((rat) => rat.id));
@@ -939,8 +886,7 @@ async function connect() {
             setPositionTarget(mesh, state.x + Math.sin(holder.rotation.y) * .65, 1.7, state.z + Math.cos(holder.rotation.y) * .65);
             mesh.rotation.y = holder.rotation.y + Math.PI / 2;
           } else {
-            setPositionTarget(mesh, catState.x + Math.sin(cat.rotation.y) * 1.25, catState.y + .55, catState.z + Math.cos(cat.rotation.y) * 1.25);
-            mesh.rotation.y = cat.rotation.y + Math.PI / 2;
+            mouthPassenger = mesh;
           }
         } else {
           cagedMovement.delete(rat.id);
