@@ -1,5 +1,5 @@
 import { CAGE, CAT_BOUNDS, CAT_RADIUS, RAT_LIMIT_X, RAT_LIMIT_Z, RAT_RADIUS } from "../shared/level";
-import { isBlocked, moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
+import { crossesBox, isBlocked, moveWithCollisions, nearestOpenPoint, nextWaypoint } from "../shared/collision";
 import type { CatRelaxation } from "../shared/cat-activity";
 import { relaxCat } from "./cat-relax";
 import { defaultLevelRuntime, type LevelRuntime } from "./level-runtime";
@@ -49,7 +49,7 @@ export function isRatOnFloor(rat: Rat) {
 
 function jumpHeight(jump: Jump) {
   const progress = jump.jumpProgress ?? 0;
-  if (jump.jumpEndSurface === "fridge") return (jump.jumpEndY ?? 0) * Math.min(1, progress / .8);
+  if (jump.jumpEndSurface === "fridge" && jump.jumpStartY === 0) return (jump.jumpEndY ?? 0) * Math.min(1, progress / .8);
   return (jump.jumpStartY ?? 2) * (1 - progress) + (jump.jumpEndY ?? 0) * progress + Math.sin(Math.PI * progress) * .8;
 }
 
@@ -74,10 +74,10 @@ function startJump(character: Rat | Cat, end: { x: number; z: number }, endSurfa
 }
 
 function advanceJump(character: Rat | Cat, dt: number) {
-  character.jumpProgress = Math.min(1, (character.jumpProgress ?? 0) + dt / (character.jumpEndSurface === "fridge" ? 1.5 : .4));
+  character.jumpProgress = Math.min(1, (character.jumpProgress ?? 0) + dt / (character.jumpEndSurface === "fridge" && character.jumpStartY === 0 ? 1.5 : .4));
   if (character.jumpProgress > 1 - 1e-9) character.jumpProgress = 1;
   if (character.jumpStart && character.jumpEnd) {
-    const horizontalProgress = character.jumpEndSurface === "fridge" ? Math.max(0, (character.jumpProgress - .8) / .2) : character.jumpProgress;
+    const horizontalProgress = character.jumpEndSurface === "fridge" && character.jumpStartY === 0 ? Math.max(0, (character.jumpProgress - .8) / .2) : character.jumpProgress;
     character.x = character.jumpStart.x + (character.jumpEnd.x - character.jumpStart.x) * horizontalProgress;
     character.z = character.jumpStart.z + (character.jumpEnd.z - character.jumpStart.z) * horizontalProgress;
   }
@@ -162,6 +162,32 @@ export function updateGame(rats: Map<string, Rat>, cat: Cat, dt: number, level: 
         const fraction = Math.min(tx, tz);
         rat.x += stepX * fraction;
         rat.z += stepZ * fraction;
+        // Prefer a nearby raised surface in the direction of travel over a floor landing.
+        const speed = Math.hypot(stepX, stepZ);
+        const direction = { x: stepX / speed, z: stepZ / speed };
+        const targets = raisedSurfaces.flatMap((target) => {
+          if (target.id === surface.id) return [];
+          const minX = target.x - target.width / 2, maxX = target.x + target.width / 2;
+          const minZ = target.z - target.depth / 2, maxZ = target.z + target.depth / 2;
+          const x1 = direction.x ? (minX - rat.x) / direction.x : -Infinity;
+          const x2 = direction.x ? (maxX - rat.x) / direction.x : Infinity;
+          const z1 = direction.z ? (minZ - rat.z) / direction.z : -Infinity;
+          const z2 = direction.z ? (maxZ - rat.z) / direction.z : Infinity;
+          if ((!direction.x && (rat.x <= minX || rat.x >= maxX)) || (!direction.z && (rat.z <= minZ || rat.z >= maxZ))) return [];
+          const entry = Math.max(0, Math.min(x1, x2), Math.min(z1, z2));
+          const exit = Math.min(Math.max(x1, x2), Math.max(z1, z2));
+          if (entry > 1 || exit - entry < .1) return [];
+          const distance = entry + Math.min(.1, (exit - entry) / 2);
+          const end = { x: rat.x + direction.x * distance, z: rat.z + direction.z * distance };
+          if (Math.abs(end.x) > RAT_LIMIT_X || Math.abs(end.z) > RAT_LIMIT_Z
+            || OBSTACLES.some((box) => box.id !== surface.id && box.id !== target.id && crossesBox(rat, end, box))) return [];
+          return [{ target, end, entry }];
+        }).sort((a, b) => a.entry - b.entry);
+        if (targets.length) {
+          const { target, end } = targets[0];
+          startJump(rat, end, target.surface, target.id);
+          continue;
+        }
         // Continue along the launch direction until the whole rat clears the surface.
         const clearance = RAT_RADIUS + .1;
         const landingX = stepX ? ((stepX > 0 ? maxX + clearance : minX - clearance) - rat.x) / stepX : Infinity;

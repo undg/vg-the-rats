@@ -19,6 +19,42 @@ function ratAt(x: number, z: number): Rat {
   return { id: "rat", name: "Rat", x, z, dx: 0, dz: 0, vx: 0, vz: 0, state: "free", score: 0 };
 }
 
+test("rats jump between nearby raised objects in their direction of travel", () => {
+  const design = defaultLevelDesign();
+  design.objects.push(
+    { id: "first-machine", type: "washing-machine", x: -16, z: 12, rotation: 0 },
+    { id: "second-machine", type: "dishwasher", x: -13.5, z: 12, rotation: 0 },
+  );
+  const level = createLevelRuntime(design);
+  const rat = ratAt(-15.1, 12);
+  rat.state = "roof"; rat.surface = "washing-machine"; rat.surfaceId = "first-machine"; rat.dx = 1;
+  const cat: Cat = { x: 20, z: 15, speed: CAT_START_SPEED, carrying: null, heldByKid: true };
+  const rats = new Map([[rat.id, rat]]);
+  updateGame(rats, cat, .1, level);
+  assert.equal(rat.state, "jumping");
+  assert.equal(rat.jumpEndSurfaceId, "second-machine");
+  updateGame(rats, cat, .4, level);
+  assert.equal(rat.state, "roof");
+  assert.equal(rat.surfaceId, "second-machine");
+});
+
+test("distant or wall-blocked objects are not jump targets", () => {
+  for (const blocked of [false, true]) {
+    const design = defaultLevelDesign();
+    design.objects.push(
+      { id: "source-machine", type: "washing-machine", x: -16, z: 12, rotation: 0 },
+      { id: "target-machine", type: "dishwasher", x: blocked ? -13.5 : -12, z: 12, rotation: 0 },
+    );
+    if (blocked) design.objects.push({ id: "barrier", type: "wall", x: -14.7, z: 12, rotation: 90, length: 4 });
+    const level = createLevelRuntime(design);
+    const rat = ratAt(-15.1, 12);
+    rat.state = "roof"; rat.surface = "washing-machine"; rat.surfaceId = "source-machine"; rat.dx = 1;
+    const cat: Cat = { x: 20, z: 15, speed: CAT_START_SPEED, carrying: null, heldByKid: true };
+    updateGame(new Map([[rat.id, rat]]), cat, .1, level);
+    assert.notEqual(rat.jumpEndSurfaceId, "target-machine");
+  }
+});
+
 test("a second milk bowl gives the same bonus", () => {
   const level = levelWithExtraFurniture();
   const rat = ratAt(18.4, -12);

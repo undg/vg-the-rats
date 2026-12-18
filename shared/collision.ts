@@ -43,7 +43,7 @@ export function moveWithCollisions(point: Point, dx: number, dz: number, boxes: 
   return { x, z };
 }
 
-function crossesBox(from: Point, to: Point, box: CollisionBox): boolean {
+export function crossesBox(from: Point, to: Point, box: CollisionBox): boolean {
   let enter = 0, exit = 1;
   for (const [start, delta, min, max] of [
     [from.x, to.x - from.x, box.minX, box.maxX],
